@@ -1,6 +1,6 @@
 {
   "repository": "cinnabar-mc/cinnabar",
-  "branch": "dev",
+  "branch": "main",
   "revision": "fe7a7c1746ca88299170c145ace3d19d162311ba",
   "inputs": {
     "release_manifest": "packaging/release-assets.json",
