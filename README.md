@@ -119,8 +119,9 @@ list in `mod.html.in`, when the mod's catalog or menu changes.
 `assets/gameplay/` holds in-game screenshots from the
 [client README](https://github.com/cinnabar-mc/cinnabar#readme), published at
 `/assets/gameplay/`. They are cropped to remove window title bars, `pvp.webp` also to
-remove player chat and a debug overlay, and `forest.webp` also to remove a server
-scoreboard. Other players' names are retouched out of `pvp.webp`, and the crosshair out of
+remove player chat and a debug overlay. The server scoreboard in
+`forest.webp` was removed with AI inpainting to preserve the full frame. Other players'
+names are retouched out of `pvp.webp`, and the crosshair out of
 `sunset.webp` because it opens the home page. Self-hosted fonts (Archivo, Silkscreen and
 JetBrains Mono, all OFL) live in `assets/fonts/` beside their licenses and publish at `/assets/fonts/`.
 The pixel scenes on the home and mod pages are drawn at runtime by `arcade-scene.js`; no

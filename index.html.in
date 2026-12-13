@@ -118,23 +118,18 @@
     .chart-detail { min-height: 1.6em; margin-top: 16px; color: var(--quiet); font: 400 14px/1.6 var(--sans); font-variant-numeric: tabular-nums; text-wrap: pretty; }
 
     /* ---------- Gallery: the owner's captures in pixel frames ---------- */
-    .gallery { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 40px 32px; padding-top: 96px; }
-    .gallery > h2 { grid-column: 1 / -1; grid-row: 1; margin-bottom: 8px; }
-    .gallery figure { min-width: 0; }
+    .gallery, .gallery-featured { display: grid; gap: 24px; }
+    .gallery { padding-top: 96px; }
     .frame { padding: 2px; border: 10px solid; border-image: var(--frame) 10 fill / 10px stretch; }
     .frame img { width: 100%; background: var(--raise); }
-    /* The large sunset holds two rows while forest and PvP stack beside it, then cave and river share the last row.
-       Each frame fills its grid area and its capture covers the frame, so no row leaves a dead block. */
     @media (min-width: 901px) {
-      .gallery > figure { display: grid; grid-template-rows: minmax(0, 1fr); }
-      .gallery .frame { display: grid; min-height: 0; }
-      .gallery .frame img { height: 100%; object-fit: cover; }
+      .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 32px; }
+      .gallery > h2 { grid-column: 1 / -1; margin-bottom: 8px; }
+      /* Let the gap between the two smaller captures absorb differences in height. */
+      .gallery-featured { grid-column: 1 / -1; grid-template-columns: 65% minmax(0, 1fr); column-gap: 32px; }
+      .shot-sunset { grid-row: span 2; }
+      .shot-pvp { align-self: end; }
     }
-    .shot-sunset { grid-column: 1 / span 8; grid-row: 2 / span 2; }
-    .shot-forest { grid-column: 9 / -1; grid-row: 2; }
-    .shot-pvp { grid-column: 9 / -1; grid-row: 3; }
-    .shot-cave { grid-column: 1 / span 6; grid-row: 4; }
-    .shot-river { grid-column: 7 / -1; grid-row: 4; }
 
     /* ---------- Continue: a chamber under the world, lit by its own ore ---------- */
     .closing { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 760px; margin-top: 96px; padding: 176px var(--gutter) 168px; overflow: clip; text-align: center; }
@@ -215,9 +210,6 @@
       #history-plot { height: 200px; }
       /* Narrow charts keep only the first and last time so the labels never touch. */
       #history-plot text[text-anchor="middle"] { display: none; }
-      .gallery { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-      .gallery > h2 { margin-bottom: 0; }
-      .gallery > figure { grid-column: 1 / -1; grid-row: auto; margin-top: 0; }
       .closing { min-height: 680px; margin-top: 96px; padding-block: 136px; }
       .page-foot { flex-direction: column; align-items: flex-start; }
       .page-foot nav { margin-left: -12px; }
@@ -318,17 +310,19 @@
 
     <section class="gallery wrap" aria-labelledby="gallery-title">
       <h2 class="section-title rule-title glow" id="gallery-title">Gallery</h2>
-      <figure class="shot-sunset">
-        <div class="frame"><img src="/assets/gameplay/sunset.webp" alt="In game at sunset: a crowned, winged player stands on a grassy hilltop beneath a huge overhanging tree, looking out over a misty valley." width="1920" height="1156" loading="lazy"></div>
-      </figure>
-      <figure class="shot-forest">
-        <div class="frame"><img src="/assets/gameplay/forest.webp" alt="A cobblestone path through a dark forest of giant mushrooms under a streaked evening sky." width="1025" height="720" loading="lazy"></div>
-      </figure>
-      <figure class="shot-pvp">
-        <div class="frame"><img src="/assets/gameplay/pvp.webp" alt="A first-person fight in a stone arena at dusk: a diamond sword in hand, an opponent in diamond armor ahead, and an iron statue on a dark platform in the distance." width="1920" height="994" loading="lazy"></div>
-      </figure>
+      <div class="gallery-featured">
+        <figure class="shot-sunset">
+          <div class="frame"><img src="/assets/gameplay/sunset.webp" alt="In game at sunset: a crowned, winged player stands on a grassy hilltop beneath a huge overhanging tree, looking out over a misty valley." width="2356" height="1434" loading="lazy"></div>
+        </figure>
+        <figure class="shot-forest">
+          <div class="frame"><img src="/assets/gameplay/forest.webp" alt="A cobblestone path through a dark forest of giant mushrooms under a streaked evening sky." width="1282" height="720" loading="lazy"></div>
+        </figure>
+        <figure class="shot-pvp">
+          <div class="frame"><img src="/assets/gameplay/pvp.webp" alt="A first-person fight in a stone arena at dusk: a diamond sword in hand, an opponent in diamond armor ahead, and an iron statue on a dark platform in the distance." width="1920" height="994" loading="lazy"></div>
+        </figure>
+      </div>
       <figure class="shot-cave">
-        <div class="frame"><img src="/assets/gameplay/cave.webp" alt="Blue shafts of light falling through the opening of a dark cave, with ore glinting in the rock below." width="1920" height="1159" loading="lazy"></div>
+        <div class="frame"><img src="/assets/gameplay/cave.webp" alt="Blue shafts of light falling through the opening of a dark cave, with ore glinting in the rock below." width="2352" height="1434" loading="lazy"></div>
       </figure>
       <figure class="shot-river">
         <div class="frame"><img src="/assets/gameplay/river.webp" alt="A moonlit river between pale sand banks under a starry sky, with a rock spire dark against the moon." width="2358" height="1414" loading="lazy"></div>
