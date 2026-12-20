@@ -17,7 +17,8 @@
     linear-gradient(45deg, #ffffff08 25%, transparent 25% 75%, #ffffff08 75%) 8px 8px / 16px 16px,
     radial-gradient(circle at 50% 70%, color-mix(in oklab, var(--tint) 38%, transparent), transparent 70%),
     var(--ground); }
-.product-art img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.product-art img, .product-model { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.product-set .product-art { aspect-ratio: 8 / 5; }
 .product-glyph { padding: 10px 14px 12px; border: 4px solid; border-image: var(--box) 4 fill / 4px stretch; color: var(--tint); font: 400 24px/1 var(--pixel); text-transform: uppercase; text-shadow: 0 2px #000; -webkit-font-smoothing: none; }
 
 .product-body { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 16px; }

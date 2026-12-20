@@ -45,6 +45,7 @@
   </dialog>
   <script src="/downloads.js" defer></script>
   <script src="/store-core.js" defer></script>
+  <script src="/cosmetic-viewer.js" defer></script>
   <script src="/store.js" defer></script>
   <script src="/arcade-scene.js" defer></script>
 </body>

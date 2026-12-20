@@ -200,7 +200,7 @@ def build(repository, output, marketplace_backend="http"):
         '(function(data){if(typeof module!=="undefined"&&module.exports)module.exports=data;'
         'else window.CinnabarCapabilities=data;})(' + serialized + ');\n', encoding="utf-8")
     (output / "store.css").write_text((HERE / "store.css").read_text(encoding="utf-8"), encoding="utf-8")
-    for script in ("store-core.js", "store.js"):
+    for script in ("store-core.js", "cosmetic-viewer.js", "store.js"):
         shutil.copyfile(HERE / script, output / script)
     (output / "marketplace").mkdir(exist_ok=True)
     shutil.copyfile(output / "mods/index.html", output / "marketplace/index.html")

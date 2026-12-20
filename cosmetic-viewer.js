@@ -1,0 +1,188 @@
+(function () {
+  "use strict";
+
+  const MANNEQUIN = [
+    { origin: [-4, 24, -4], size: [8, 8, 8] }, { origin: [-4, 12, -2], size: [8, 12, 4] },
+    { origin: [4, 12, -2], size: [4, 12, 4] }, { origin: [-8, 12, -2], size: [4, 12, 4] },
+    { origin: [-0.1, 0, -2], size: [4, 12, 4] }, { origin: [-3.9, 0, -2], size: [4, 12, 4] },
+  ];
+  const FACES = {
+    north: [[1, 1, 0], [0, 1, 0], [0, 0, 0], [1, 0, 0]], south: [[0, 1, 1], [1, 1, 1], [1, 0, 1], [0, 0, 1]],
+    east: [[1, 1, 1], [1, 1, 0], [1, 0, 0], [1, 0, 1]], west: [[0, 1, 0], [0, 1, 1], [0, 0, 1], [0, 0, 0]],
+    up: [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]], down: [[0, 0, 1], [1, 0, 1], [1, 0, 0], [0, 0, 0]],
+  };
+
+  const identity = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  function multiply(a, b) {
+    const out = new Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+      out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+    }
+    return out;
+  }
+  const translate = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+  function rotateAxis(axis, degrees) {
+    const t = degrees * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+    if (axis === 0) return [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1];
+    if (axis === 1) return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1];
+    return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  }
+  const apply = (m, p) => [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
+
+  /** A rotation about `pivot` in the editor space that Bedrock geometry maps into by mirroring X. */
+  function pivoted(pivot, rotation) {
+    if (!rotation) return identity();
+    const p = [-pivot[0], pivot[1], pivot[2]];
+    const r = multiply(rotateAxis(2, rotation[2]), multiply(rotateAxis(1, -rotation[1]), rotateAxis(0, -rotation[0])));
+    return multiply(translate(p[0], p[1], p[2]), multiply(r, translate(-p[0], -p[1], -p[2])));
+  }
+
+  /** Flattens one Bedrock geometry into textured triangles in player space: `[x, y, z, u, v, shade]` per vertex. */
+  function triangles(geometry, offset, out) {
+    const description = geometry.description || {};
+    const tw = description.texture_width || 64, th = description.texture_height || 64;
+    const bones = new Map((geometry.bones || []).map(bone => [bone.name, bone]));
+    const matrices = new Map();
+    const boneMatrix = bone => {
+      if (!bone) return translate(-offset[0] * 16, offset[1] * 16, offset[2] * 16);
+      if (matrices.has(bone.name)) return matrices.get(bone.name);
+      const m = multiply(boneMatrix(bones.get(bone.parent)), pivoted(bone.pivot || [0, 0, 0], bone.rotation));
+      matrices.set(bone.name, m);
+      return m;
+    };
+    const push = (a, b, c, ua, ub, uc) => {
+      const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      const length = Math.hypot(n[0], n[1], n[2]) || 1;
+      const shade = 0.55 + 0.45 * Math.abs(n[1] / length) * 0.6 + 0.4 * Math.abs(n[2] / length) * 0.5 + 0.2 * Math.abs(n[0] / length) * 0.5;
+      for (const [p, uv] of [[a, ua], [b, ub], [c, uc]]) out.push(p[0], p[1], p[2], uv[0], uv[1], Math.min(1, shade));
+    };
+    for (const bone of geometry.bones || []) {
+      const m = boneMatrix(bone);
+      for (const cube of bone.cubes || []) {
+        const inflate = cube.inflate || 0;
+        const size = cube.size, origin = cube.origin;
+        const min = [-(origin[0] + size[0]) - inflate, origin[1] - inflate, origin[2] - inflate];
+        const max = [min[0] + size[0] + 2 * inflate, min[1] + size[1] + 2 * inflate, min[2] + size[2] + 2 * inflate];
+        const local = multiply(m, pivoted(cube.pivot || [0, 0, 0], cube.rotation));
+        const faces = Array.isArray(cube.uv) ? boxUv(cube.uv, size) : cube.uv || {};
+        for (const [name, corners] of Object.entries(FACES)) {
+          const face = faces[name];
+          if (!face || !face.uv_size) continue;
+          const [u, v] = face.uv, [su, sv] = face.uv_size;
+          const uvs = [[u, v], [u + su, v], [u + su, v + sv], [u, v + sv]].map(([x, y]) => [x / tw, y / th]);
+          const points = corners.map(k => apply(local, [k[0] ? max[0] : min[0], k[1] ? max[1] : min[1], k[2] ? max[2] : min[2]]));
+          push(points[0], points[1], points[2], uvs[0], uvs[1], uvs[2]);
+          push(points[0], points[2], points[3], uvs[0], uvs[2], uvs[3]);
+        }
+      }
+      const mesh = bone.poly_mesh;
+      if (mesh && Array.isArray(mesh.polys)) {
+        const uvOf = i => mesh.normalized_uvs ? [mesh.uvs[i][0], 1 - mesh.uvs[i][1]] : [mesh.uvs[i][0] / tw, mesh.uvs[i][1] / th];
+        const at = i => apply(m, [-mesh.positions[i][0], mesh.positions[i][1], mesh.positions[i][2]]);
+        for (const poly of mesh.polys) {
+          for (let k = 1; k + 1 < poly.length; k++) {
+            push(at(poly[0][0]), at(poly[k][0]), at(poly[k + 1][0]), uvOf(poly[0][2]), uvOf(poly[k][2]), uvOf(poly[k + 1][2]));
+          }
+        }
+      }
+    }
+  }
+
+  /** Expands legacy box UV into per-face rectangles. */
+  function boxUv([u, v], [x, y, z]) {
+    return { east: { uv: [u, v + z], uv_size: [z, y] }, north: { uv: [u + z, v + z], uv_size: [x, y] },
+      west: { uv: [u + z + x, v + z], uv_size: [z, y] }, south: { uv: [u + 2 * z + x, v + z], uv_size: [x, y] },
+      up: { uv: [u + z, v], uv_size: [x, z] }, down: { uv: [u + z + x, v + z], uv_size: [x, -z] } };
+  }
+
+  const VERTEX = 'attribute vec3 p;attribute vec2 t;attribute float s;uniform mat4 m;varying vec2 vt;varying float vs;void main(){gl_Position=m*vec4(p,1.0);vt=t;vs=s;}';
+  const FRAGMENT = 'precision mediump float;uniform sampler2D tex;uniform vec4 tint;uniform float solid;varying vec2 vt;varying float vs;void main(){vec4 c=solid>0.5?tint:texture2D(tex,vt);if(c.a<0.1)discard;gl_FragColor=vec4(c.rgb*vs,1.0);}';
+
+  /**
+   * Draws catalog cosmetics into 2D canvases through one shared WebGL context, so a page of cards stays within the
+   * browser's context limit. Each model is posed statically on a dim mannequin and framed on the cosmetics themselves.
+   */
+  function createViewer(assetUrl) {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl', { antialias: true, premultipliedAlpha: false, preserveDrawingBuffer: true });
+    if (!gl) return null;
+    const program = gl.createProgram();
+    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+      const shader = gl.createShader(type); gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program); gl.useProgram(program);
+    const loc = { p: gl.getAttribLocation(program, 'p'), t: gl.getAttribLocation(program, 't'), s: gl.getAttribLocation(program, 's'),
+      m: gl.getUniformLocation(program, 'm'), tint: gl.getUniformLocation(program, 'tint'), solid: gl.getUniformLocation(program, 'solid') };
+    const cache = new Map();
+    const mannequin = [];
+    triangles({ bones: [{ name: 'body', pivot: [0, 0, 0], cubes: MANNEQUIN.map(c => ({ origin: [-(c.origin[0] + c.size[0]), c.origin[1], c.origin[2]], size: c.size, uv: [0, 0] })) }] }, [0, 0, 0], mannequin);
+
+    /** Loads an item's geometry and texture once. */
+    function load(item) {
+      if (!cache.has(item.id)) cache.set(item.id, (async () => {
+        const [geometry, image] = await Promise.all([fetch(assetUrl(item.assets.geometry.url)).then(r => r.json()), new Promise((resolve, reject) => {
+          const img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => resolve(img); img.onerror = reject; img.src = assetUrl(item.assets.texture.url);
+        })]);
+        const data = [];
+        for (const g of geometry['minecraft:geometry'] || []) triangles(g, item.offset || [0, 0, 0], data);
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        return { data: new Float32Array(data), texture };
+      })());
+      return cache.get(item.id);
+    }
+
+    function draw(data, matrix, texture) {
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
+      gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(loc.t); gl.vertexAttribPointer(loc.t, 2, gl.FLOAT, false, 24, 12);
+      gl.enableVertexAttribArray(loc.s); gl.vertexAttribPointer(loc.s, 1, gl.FLOAT, false, 24, 20);
+      gl.uniformMatrix4fv(loc.m, false, matrix);
+      gl.uniform1f(loc.solid, texture ? 0 : 1);
+      gl.uniform4f(loc.tint, 0.17, 0.14, 0.14, 1);
+      if (texture) gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.drawArrays(gl.TRIANGLES, 0, data.length / 6);
+      gl.deleteBuffer(buffer);
+    }
+
+    /** Renders `items` into `target` from `yaw` degrees, behind the player for back items. */
+    async function render(target, items, yaw) {
+      const models = await Promise.all(items.map(load));
+      const width = target.width, height = target.height;
+      canvas.width = width; canvas.height = height;
+      let min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      for (const { data } of models) for (let i = 0; i < data.length; i += 6) for (let a = 0; a < 3; a++) {
+        min[a] = Math.min(min[a], data[i + a]); max[a] = Math.max(max[a], data[i + a]);
+      }
+      const center = min.map((v, a) => (v + max[a]) / 2);
+      const radius = Math.max(4, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2) * 1.08;
+      const aspect = width / height;
+      const scaleY = 1 / radius, scaleX = scaleY / aspect;
+      const view = multiply(rotateAxis(0, -18), multiply(rotateAxis(1, yaw), translate(-center[0], -center[1], -center[2])));
+      const projection = [scaleX, 0, 0, 0, 0, scaleY, 0, 0, 0, 0, -0.01, 0, 0, 0, 0, 1];
+      const matrix = multiply(projection, view);
+      gl.viewport(0, 0, width, height);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+      draw(new Float32Array(mannequin), matrix, null);
+      for (const model of models) draw(model.data, matrix, model.texture);
+      const context = target.getContext('2d');
+      context.clearRect(0, 0, width, height);
+      context.drawImage(canvas, 0, 0);
+    }
+
+    return { render };
+  }
+
+  /** The yaw items are best seen from: back items from behind, mixed sets from the side, the rest from the front. */
+  function yawFor(items) {
+    return items.every(item => item.slot === 'back') ? 25 : items.some(item => item.slot === 'back') ? 125 : 205;
+  }
+
+  window.CinnabarCosmeticViewer = { createViewer, yawFor };
+})();

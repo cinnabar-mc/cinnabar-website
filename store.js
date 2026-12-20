@@ -12,6 +12,10 @@
   let failure = null;
   let pending = null;
   let linkTimer = null;
+  let catalog = new Map();
+  const models = window.CinnabarCosmeticViewer;
+  const viewer = models ? models.createViewer(path => new URL(path, base + '/').href) : null;
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /** Builds an element with attributes, event handlers (`on*` functions) and children. */
   function h(tag, attributes, ...children) {
@@ -54,6 +58,30 @@
     const list = await api('GET', '/shop/products');
     if (list.status === 200 && list.body && Array.isArray(list.body.products)) { products = list.body.products; failure = null; }
     else { products = null; failure = list.status === 503 ? 'closed' : 'unavailable'; }
+  }
+
+  async function loadCatalog() {
+    const response = await api('GET', '/cosmetics/catalog');
+    if (response.status === 200 && response.body && Array.isArray(response.body.items)) catalog = new Map(response.body.items.map(item => [item.id, item]));
+  }
+
+  /** A canvas drawing the product's real models, turning while hovered, or null when they can't be drawn. */
+  function model(product) {
+    const items = product.items.map(item => catalog.get(item.id));
+    if (!viewer || items.some(item => !item)) return null;
+    const canvas = h('canvas', { class: 'product-model', width: 640, height: 400, 'aria-hidden': 'true' });
+    const rest = models.yawFor(items);
+    let frame = 0, start = 0;
+    const show = yaw => viewer.render(canvas, items, yaw).catch(() => canvas.replaceWith(glyph(product)));
+    const spin = time => { start = start || time; show(rest + (time - start) / 25); frame = requestAnimationFrame(spin); };
+    canvas.addEventListener('pointerenter', () => { if (!still) frame = requestAnimationFrame(spin); });
+    canvas.addEventListener('pointerleave', () => { cancelAnimationFrame(frame); start = 0; show(rest); });
+    queueMicrotask(() => show(rest));
+    return canvas;
+  }
+
+  function glyph(product) {
+    return h('span', { class: 'product-glyph', 'aria-hidden': 'true' }, product.items.length > 1 ? '×' + product.items.length : core.slotName(product.items[0].slot));
   }
 
   function signIn() {
@@ -129,7 +157,7 @@
     const save = core.saving(product, products);
     const art = product.image_url
       ? h('img', { src: product.image_url, alt: '', loading: 'lazy', width: 320, height: 200 })
-      : h('span', { class: 'product-glyph', 'aria-hidden': 'true' }, set ? '×' + product.items.length : core.slotName(product.items[0].slot));
+      : model(product) || glyph(product);
     return h('article', { class: 'product-card' + (set ? ' product-set' : ''), 'data-collection': core.collection(product) || null },
       h('div', { class: 'product-art' }, art),
       h('div', { class: 'product-body' },
@@ -172,7 +200,7 @@
     history.replaceState(null, '', location.pathname);
   }
 
-  Promise.all([loadSession(), loadProducts()]).then(() => {
+  Promise.all([loadSession(), loadProducts(), loadCatalog()]).then(() => {
     render();
     if (returned && returned.tone === 'good') {
       let checks = 0;
