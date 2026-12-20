@@ -40,7 +40,7 @@ WARNING = ("Cinnabar is a non-vanilla client and still in development. Its movem
            "Play on servers at your own risk.")
 # Each page template and where it is published.
 PAGES = (("index.html.in", "index.html"), ("mod.html.in", "mod/index.html"), ("mods.html.in", "mods/index.html"),
-         ("404.html.in", "404.html"))
+         ("store.html.in", "store/index.html"), ("404.html.in", "404.html"))
 
 
 def build_book(repository, output, red, header):
@@ -59,7 +59,7 @@ def build_book(repository, output, red, header):
         stylesheet = theme / "cinnabar.css"
         stylesheet.write_text((HERE / "site-header.css").read_text(encoding="utf-8")
                               + stylesheet.read_text(encoding="utf-8").replace("@@RED@@", red))
-        (theme / "header.hbs").write_text(header.replace("@@DOCS_CURRENT@@", ' aria-current="page"').replace("@@MOD_CURRENT@@", "").replace("@@MARKETPLACE_LINK@@", marketplace_link(False)))
+        (theme / "header.hbs").write_text(header.replace("@@DOCS_CURRENT@@", ' aria-current="page"').replace("@@MOD_CURRENT@@", "").replace("@@STORE_CURRENT@@", "").replace("@@MARKETPLACE_LINK@@", marketplace_link(False)))
         environment = dict(os.environ, **{
             "MDBOOK_OUTPUT__HTML__THEME": "theme",
             "MDBOOK_OUTPUT__HTML__ADDITIONAL_CSS": '["theme/cinnabar.css"]',
@@ -183,6 +183,7 @@ def build(repository, output, marketplace_backend="http"):
     for template, target in PAGES:
         page_header = header.replace("@@DOCS_CURRENT@@", "").replace(
             "@@MOD_CURRENT@@", ' aria-current="page"' if target.startswith("mod/") else "").replace(
+            "@@STORE_CURRENT@@", ' aria-current="page"' if target.startswith("store/") else "").replace(
             "@@MARKETPLACE_LINK@@", marketplace_link(target.startswith("mods/")))
         page = (HERE / template).read_text(encoding="utf-8").replace("@@SITE_HEADER@@", page_header)
         for marker, value in replacements.items():
@@ -198,6 +199,9 @@ def build(repository, output, marketplace_backend="http"):
     (output / "marketplace-capabilities.js").write_text(
         '(function(data){if(typeof module!=="undefined"&&module.exports)module.exports=data;'
         'else window.CinnabarCapabilities=data;})(' + serialized + ');\n', encoding="utf-8")
+    (output / "store.css").write_text((HERE / "store.css").read_text(encoding="utf-8"), encoding="utf-8")
+    for script in ("store-core.js", "cosmetic-viewer.js", "store.js"):
+        shutil.copyfile(HERE / script, output / script)
     (output / "marketplace").mkdir(exist_ok=True)
     shutil.copyfile(output / "mods/index.html", output / "marketplace/index.html")
     for script in ("marketplace-core.js", "marketplace-mock.js", "marketplace-http.js",

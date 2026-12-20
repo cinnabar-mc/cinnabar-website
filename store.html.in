@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Buy Cinnabar cosmetics for your linked Xbox account.">
+  <title>Store · Cinnabar</title>
+  <link rel="icon" type="image/svg+xml" href="@@FAVICON@@">
+  <meta name="theme-color" content="#0b0708">
+  <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/silkscreen-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/marketplace.css">
+  <link rel="stylesheet" href="/store.css">
+  <style>@@SITE_HEADER_STYLES@@</style>
+</head>
+<body>
+  <a class="skip-link" href="#store">Skip to store</a>
+  @@SITE_HEADER@@
+  <div class="shell">
+    <div class="market-heading">
+      <div class="scene market-scene" aria-hidden="true">
+        <canvas class="scene-canvas" data-scene="surface" data-ore="right" data-parallax="off" data-still width="320" height="90"></canvas>
+      </div>
+      <div><h1>Store</h1><p>Cosmetics for Cinnabar, delivered to your linked Xbox account.</p></div>
+      <div class="account" id="store-account"></div>
+    </div>
+    <p id="store-banner" class="notice store-banner" role="status" hidden></p>
+    <main id="store" tabindex="-1"><p class="empty" role="status">Loading the store…</p></main>
+    <noscript><p class="notice">Enable JavaScript to use the store.</p></noscript>
+    <p id="store-feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+    <section class="store-help" aria-labelledby="store-help-title">
+      <h2 id="store-help-title">How it works</h2>
+      <ol>
+        <li>Sign in with Google and link your Xbox account with a code from Cinnabar’s account settings.</li>
+        <li>Pay on PayNow’s secure checkout.</li>
+        <li>Your items unlock in Cinnabar’s wardrobe on that Xbox account, usually within a minute.</li>
+      </ol>
+      <p class="small muted">Payments are processed by PayNow. Cosmetics are visual only and give no gameplay advantage. Not affiliated with Mojang or Microsoft.</p>
+    </section>
+    <footer class="market-footer"><span>Cinnabar cosmetics</span><a href="/mods/">Browse free mods</a></footer>
+  </div>
+  <dialog id="link-dialog" aria-labelledby="link-title">
+    <div class="row between"><h2 id="link-title">Link Xbox</h2><button type="button" id="link-close" class="quiet" aria-label="Close Xbox linking">Close</button></div>
+    <div id="link-body"></div>
+  </dialog>
+  <script src="/downloads.js" defer></script>
+  <script src="/store-core.js" defer></script>
+  <script src="/cosmetic-viewer.js" defer></script>
+  <script src="/store.js" defer></script>
+  <script src="/arcade-scene.js" defer></script>
+</body>
+</html>

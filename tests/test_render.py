@@ -136,6 +136,7 @@ class RenderTests(unittest.TestCase):
             "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js",
             "marketplace-validation.js", "marketplace.js", "validator",
             "arcade-scene.js", "arcade-ui.js", "arcade-chart.js",
+            "store", "store.css", "store-core.js", "cosmetic-viewer.js", "store.js",
         })
         self.assertFalse((self.output / self.config["install_script"]).exists())
 
@@ -178,7 +179,11 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(links[0].get("aria-current"),
                              "page" if route == "mod/index.html" else None)
         self.assertIn((SITE / "site-header.css").read_text(encoding="utf-8"), mod_html)
-        for route in ["index.html", "mod/index.html", "mods/index.html", "404.html", "docs/modding/index.html"]:
+        for route in ["index.html", "mod/index.html", "mods/index.html", "store/index.html", "404.html", "docs/modding/index.html"]:
+            parsed = Page()
+            parsed.feed((self.output / route).read_text(encoding="utf-8"))
+            store_links = [attrs for tag, attrs, _ in parsed.elements if tag == "a" and attrs.get("class") == "store-link"]
+            self.assertEqual(store_links, [{"class": "store-link", "href": "/store/", **({"aria-current": "page"} if route == "store/index.html" else {})}])
             html = (self.output / route).read_text(encoding="utf-8")
             self.assertNotIn("@@", html)
             page = Page()
