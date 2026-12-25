@@ -72,15 +72,15 @@ python3 render.py
 `metadata.py` adds each page's canonical address, Open Graph and X card tags and JSON-LD from
 that page's own `<title>` and description, then writes `robots.txt`, `sitemap.xml` and `llms.txt`
 from the same list of pages. A new entry in `PAGES` needs only a title and a description.
-Chapters keep their upstream titles; their descriptions are the opening prose of the chapter.
+Chapters keep their upstream titles; their descriptions are the first unbroken run of prose in the chapter.
 
 - Canonical addresses are the ones Cloudflare serves without a redirect: no `.html` or `index.html`.
   `/marketplace/` and the book's `introduction` page repeat other pages and name those as canonical.
 - Error pages and every page of a `--marketplace-backend mock` build, which includes
   `dev.cinnabar.gg`, are `noindex` and carry no canonical address.
 - The JSON-LD has no version, date or rating, because the pinned inputs do not supply them.
-- `assets/og-image.png` is the 1200×630 image shown by link previews. It is generated artwork
-  and appears on no page.
+- `assets/og-image.jpg` is the 1200×630 image shown by link previews: a crop of `gameplay/sunset.webp`
+  with drawn lettering. It appears on no page. Keep it under 600 KB, the limit for WhatsApp previews.
 - Cloudflare serves its own placeholder `robots.txt` for a domain without one; the published file replaces it.
 
 ## Deploy

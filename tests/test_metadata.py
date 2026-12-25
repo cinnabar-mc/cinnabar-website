@@ -125,11 +125,12 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(sorted(links), sorted([*self.sitemap(), "https://github.com/" + self.manifest["repository"]]))
 
     def test_every_page_has_a_complete_link_preview(self):
-        """Read the image's own header, so its declared size cannot drift from the file."""
-        image = (self.output / "assets/og-image.png").read_bytes()
-        self.assertEqual(image, (SITE / "assets/og-image.png").read_bytes())
-        self.assertEqual(image[:8], b"\x89PNG\r\n\x1a\n")
-        self.assertEqual(struct.unpack(">II", image[16:24]), (1200, 630))
+        """The declared size comes from the image's own header, and WhatsApp needs it under 600 KB."""
+        image = (self.output / "assets/og-image.jpg").read_bytes()
+        self.assertEqual(image, (SITE / "assets/og-image.jpg").read_bytes())
+        self.assertEqual(image[:3], b"\xff\xd8\xff")
+        self.assertEqual(METADATA.jpeg_size(image), (1200, 630))
+        self.assertLess(len(image), 600_000)
         for name, page in self.pages.items():
             description, = page.meta["description"]
             self.assertTrue(description, name)
@@ -137,10 +138,10 @@ class MetadataTests(unittest.TestCase):
             expected = {
                 "og:site_name": "Cinnabar", "og:title": page.title, "og:description": description,
                 "og:type": "article" if name in self.indexed and name.startswith("docs/") else "website",
-                "og:image": ORIGIN + "/assets/og-image.png", "og:image:type": "image/png",
+                "og:image": ORIGIN + "/assets/og-image.jpg", "og:image:type": "image/jpeg",
                 "og:image:width": "1200", "og:image:height": "630",
                 "twitter:card": "summary_large_image", "twitter:title": page.title,
-                "twitter:description": description, "twitter:image": ORIGIN + "/assets/og-image.png",
+                "twitter:description": description, "twitter:image": ORIGIN + "/assets/og-image.jpg",
             }
             self.assertEqual({key: page.meta.get(key) for key in expected},
                              {key: [value] for key, value in expected.items()}, name)
@@ -218,6 +219,9 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(summary("<p><code>a:b/c@1</code></p>\n<p>Moves &amp; tilts <a href='#'>the\nview</a>.</p>"
                                  "<h2>Types</h2><p>Later.</p>"), "Moves & tilts the view.")
         self.assertEqual(summary("<h2>Types</h2><p>Only below.</p>"), "Only below.")
+        self.assertEqual(summary("<p>One.</p>\n<p>Two.</p>\n<pre><code>x</code></pre>\n<p>Three.</p>"), "One. Two.")
+        self.assertEqual(summary("<p>A mod exports two callbacks:</p>\n<ul><li>init</li></ul>\n<p>In Rust.</p>"),
+                         "A mod exports two callbacks…")
         self.assertEqual(summary("<ul><li>None</li></ul>"), "Camera - Book")
         long = summary("<p>" + "set-label " * 40 + "</p>")
         self.assertLessEqual(len(long), 160)

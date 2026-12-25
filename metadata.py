@@ -12,10 +12,10 @@ from xml.sax.saxutils import escape as escape_xml
 ORIGIN = "https://cinnabar.gg"
 NAME = "Cinnabar"
 BOOK = "/docs/modding/"
-SHARE_IMAGE = Path(__file__).resolve().parent / "assets" / "og-image.png"
-SHARE_IMAGE_PATH = "/assets/og-image.png"
-SHARE_IMAGE_ALT = ("The Cinnabar name over a pixel-art sunset, with the line “A familiar world. A new client.” "
-                   "and Windows, macOS, Linux and Android below it.")
+SHARE_IMAGE_PATH = "/assets/og-image.jpg"
+SHARE_IMAGE = Path(__file__).resolve().parent / SHARE_IMAGE_PATH.lstrip("/")
+SHARE_IMAGE_ALT = ("The Cinnabar logo and the line “A familiar world. A new client.” over a sunset in game, "
+                   "where a crowned, winged player looks out from a grassy cliff.")
 # The display name of every platform in the release manifest, in the order the site lists them.
 PLATFORMS = {"windows": "Windows", "macos": "macOS", "linux": "Linux", "android": "Android"}
 ORGANIZATION = {"@type": "Organization", "@id": ORIGIN + "/#organization", "name": NAME, "url": ORIGIN + "/"}
@@ -65,6 +65,15 @@ def structured_data(path, title, description, config):
     ]
 
 
+def jpeg_size(data):
+    """Return a JPEG's width and height from its frame header."""
+    position = 2
+    while data[position + 1] not in (0xC0, 0xC1, 0xC2):  # Baseline, extended and progressive frames.
+        position += 2 + int.from_bytes(data[position + 2:position + 4], "big")
+    height, width = struct.unpack(">HH", data[position + 5:position + 9])
+    return width, height
+
+
 def describe(html, path, config, published, preview=False):
     """Add a page's link preview, and its canonical address and structured data or a noindex rule.
 
@@ -72,11 +81,11 @@ def describe(html, path, config, published, preview=False):
     """
     title = unescape(re.search(r"<title>(.*?)</title>", html, re.S)[1]).strip()
     description = unescape(re.search(r'<meta name="description" content="([^"]*)">', html)[1])
-    width, height = struct.unpack(">II", SHARE_IMAGE.read_bytes()[16:24])
+    width, height = jpeg_size(SHARE_IMAGE.read_bytes())
     properties = {
         "og:type": "article" if path and path.startswith(BOOK) else "website", "og:site_name": NAME,
         "og:title": title, "og:description": description, "og:image": ORIGIN + SHARE_IMAGE_PATH,
-        "og:image:type": "image/png", "og:image:width": width, "og:image:height": height,
+        "og:image:type": "image/jpeg", "og:image:width": width, "og:image:height": height,
         "og:image:alt": SHARE_IMAGE_ALT,
     }
     cards = {"twitter:card": "summary_large_image", "twitter:title": title, "twitter:description": description,
@@ -104,14 +113,13 @@ def chapter_text(html):
 
 
 def chapter_summary(html):
-    """Return a chapter's opening prose, cut at a word to fit a search result."""
-    chapter = chapter_text(html)
-    for part in (chapter.split("<h2", 1)[0], chapter):
-        # A paragraph that is only code names an interface.
-        prose = [re.sub(r"<[^>]+>", "", paragraph) for paragraph in re.findall(r"<p>(.*?)</p>", part, re.S)
-                 if not re.fullmatch(r"\s*<code>[^<]*</code>\s*", paragraph)]
-        if summary := textwrap.shorten(unescape(" ".join(prose)), 160, placeholder="…", break_on_hyphens=False):
-            return summary
+    """Return a chapter's first unbroken run of prose, cut at a word to fit a search result."""
+    # A paragraph that is only code names an interface. A heading, list or code block ends the run.
+    prose = r"<p>(?!\s*<code>[^<]*</code>\s*</p>).*?</p>"
+    if run := re.search(rf"{prose}(?:\s+{prose})*", chapter_text(html), re.S):
+        text = unescape(re.sub(r"<[^>]+>", "", run[0]))
+        if summary := textwrap.shorten(text, 160, placeholder="…", break_on_hyphens=False):
+            return re.sub(r":$", "…", summary)
     return unescape(re.search(r"<title>(.*?)</title>", html, re.S)[1]).strip()
 
 
