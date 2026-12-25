@@ -6,7 +6,7 @@ from html import escape
 import json
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 
 from source import CHECKOUT, load_config
 from mdbook import binary
+from metadata import SHARE_IMAGE, SHARE_IMAGE_PATH, describe, describe_book, public_path, write_indexes
 
 
 HERE = Path(__file__).resolve().parent
@@ -79,13 +80,15 @@ def build_book(repository, output, red, header):
 
 
 def frame_chapters(book):
-    """Give every chapter a skip link as its first Tab stop and the site's affiliation line after its navigation."""
+    """Give every chapter one h1, a skip link as its first Tab stop and the site's affiliation line after its navigation."""
     skip = '<a class="skip-to-content" href="#mdbook-content">Skip to chapter</a>'
     foot = '<p class="book-foot">Not affiliated with Mojang or Microsoft.</p>'
     for page in book.rglob("*.html"):
         html = page.read_text()
         if 'id="mdbook-content"' not in html:
             continue
+        # The book's name is hidden in the site's header row; the chapter title is the page's only h1.
+        html = re.sub(r'<h1 class="menu-title">(.*?)</h1>', r'<div class="menu-title">\1</div>', html, flags=re.S)
         html = re.sub(r"(<body[^>]*>)", lambda match: match[1] + skip, html, count=1)
         start = html.find('<nav class="nav-wrapper"')
         end = html.find("</nav>", start) + len("</nav>") if start >= 0 else -1
@@ -180,6 +183,8 @@ def build(repository, output, marketplace_backend="http"):
     header = (HERE / "site-header.html.in").read_text(encoding="utf-8")
     for marker, value in replacements.items():
         header = header.replace(marker, value)
+    published = {}
+    preview = marketplace_backend == "mock"
     for template, target in PAGES:
         page_header = header.replace("@@DOCS_CURRENT@@", "").replace(
             "@@MOD_CURRENT@@", ' aria-current="page"' if target.startswith("mod/") else "").replace(
@@ -188,6 +193,8 @@ def build(repository, output, marketplace_backend="http"):
         for marker, value in replacements.items():
             page = page.replace(marker, value)
         page = link_release_assets(page, config)
+        path = None if target == "404.html" else public_path(PurePosixPath(target))
+        page = describe(page, path, config, published, preview)
         destination = output / target
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(page, encoding="utf-8")
@@ -213,12 +220,16 @@ def build(repository, output, marketplace_backend="http"):
     for script in ("arcade-scene.js", "arcade-ui.js", "arcade-chart.js"):
         shutil.copyfile(HERE / script, output / script)
     shutil.copyfile(repository / INPUTS["title"], output / "title.png")
-    subprocess.run(["node", str(HERE / "build-images.mjs"), str(output / "title.png"), str(output),
-                    *map(str, TITLE_WIDTHS)], check=True)
+    shutil.copyfile(repository / INPUTS["icon"], output / "favicon.svg")
+    subprocess.run(["node", str(HERE / "build-images.mjs"), str(output / "title.png"), str(output / "favicon.svg"),
+                    red, str(output), *map(str, TITLE_WIDTHS)], check=True)
     for directory in PUBLIC_ASSETS:
         if (HERE / "assets" / directory).is_dir():
             shutil.copytree(HERE / "assets" / directory, output / "assets" / directory, dirs_exist_ok=True)
+    shutil.copyfile(SHARE_IMAGE, output / SHARE_IMAGE_PATH.lstrip("/"))
     build_book(repository, output, red, header)
+    describe_book(output, config, published, preview)
+    write_indexes(output, config, published, WARNING)
 
 
 if __name__ == "__main__":

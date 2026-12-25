@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Download Cinnabar for your platform.">
+  <meta name="description" content="Download Cinnabar, an unofficial Minecraft: Bedrock Edition client for Windows, macOS, Linux and Android. Not affiliated with Mojang or Microsoft.">
   <meta name="theme-color" content="#0b0708">
-  <title>Cinnabar</title>
-  <link rel="icon" type="image/svg+xml" href="@@FAVICON@@">
+  <title>Cinnabar · Unofficial Minecraft Bedrock Client</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/assets/fonts/silkscreen-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/silkscreen-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>

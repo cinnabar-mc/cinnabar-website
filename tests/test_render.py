@@ -136,6 +136,7 @@ class RenderTests(unittest.TestCase):
             "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js",
             "marketplace-validation.js", "marketplace.js", "validator",
             "arcade-scene.js", "arcade-ui.js", "arcade-chart.js",
+            "favicon.svg", "apple-touch-icon.png", "robots.txt", "sitemap.xml", "llms.txt",
         })
         self.assertFalse((self.output / self.config["install_script"]).exists())
 
@@ -239,7 +240,7 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn("@@", html)
         page = Page()
         page.feed(html)
-        self.assertIn(("meta", {"name": "robots", "content": "noindex"}), [(tag, attrs) for tag, attrs, _ in page.elements])
+        self.assertIn(("meta", {"name": "robots", "content": "noindex, follow"}), [(tag, attrs) for tag, attrs, _ in page.elements])
         ways = [attrs["href"] for tag, attrs, parents in page.elements
                 if tag == "a" and any(parent == "main" for parent, _ in parents)]
         self.assertEqual(ways, ["/", "/mod/", "/docs/modding/"])
