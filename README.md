@@ -31,9 +31,9 @@ Both build workflows use the same installer. It supports Linux and macOS on
 x86-64 and ARM64. The renderer builds the book at `dist/docs/modding/`, applying
 the website's `docs-theme/` overrides to a temporary copy of the book.
 
-The renderer also writes 720 and 1440 px WebP copies of the client's logotype
-(`build-images.mjs`, using the pinned `sharp` package). Pages pick one through `srcset`,
-and `title.png` stays published as the fallback. Every direct download link gets its Beta
+The renderer also writes 720 and 1440 px WebP copies of the client's logotype and the
+180 px home screen icon (`build-images.mjs`, using the pinned `sharp` package). Pages pick
+a logotype through `srcset`, and `title.png` stays published as the fallback. Every direct download link gets its Beta
 address at build time, and the home page's download key is a link to those platform links,
 so downloads work before `app.js` runs; the script then adds platform detection and the
 Nightly addresses.
@@ -66,6 +66,22 @@ python3 mdbook.py
 python3 source.py update
 python3 render.py
 ```
+
+## Search and link previews
+
+`metadata.py` adds each page's canonical address, Open Graph and X card tags and JSON-LD from
+that page's own `<title>` and description, then writes `robots.txt`, `sitemap.xml` and `llms.txt`
+from the same list of pages. A new entry in `PAGES` needs only a title and a description.
+Chapters keep their upstream titles; their descriptions are the opening prose of the chapter.
+
+- Canonical addresses are the ones Cloudflare serves without a redirect: no `.html` or `index.html`.
+  `/marketplace/` and the book's `introduction` page repeat other pages and name those as canonical.
+- Error pages and every page of a `--marketplace-backend mock` build, which includes
+  `dev.cinnabar.gg`, are `noindex` and carry no canonical address.
+- The JSON-LD has no version, date or rating, because the pinned inputs do not supply them.
+- `assets/og-image.png` is the 1200×630 image shown by link previews. It is generated artwork
+  and appears on no page.
+- Cloudflare serves its own placeholder `robots.txt` for a domain without one; the published file replaces it.
 
 ## Deploy
 

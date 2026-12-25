@@ -1044,3 +1044,14 @@ test('listing, detail, library and staff rows use API artwork with safe and fail
     }
   }
 });
+
+test('browsing keeps the title the page was published with, and a mod shows its own', async () => {
+  const p = await page();
+  const published = parseHTML(fs.readFileSync(path.join(root, 'dist/mods/index.html'), 'utf8')).document.title;
+  assert.match(published, /Marketplace/);
+  assert.equal(p.document.title, published);
+  await p.route(p.document.querySelector('a[href^="#/mod/"]').getAttribute('href'));
+  assert.equal(p.document.title, p.document.querySelector('#app h1').textContent + ' · Cinnabar');
+  await p.route('#/');
+  assert.equal(p.document.title, published);
+});

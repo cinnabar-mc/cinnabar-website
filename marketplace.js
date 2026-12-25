@@ -5,6 +5,7 @@
   const config = (window.CINNABAR_DOWNLOADS || {}).marketplace || {};
   const app = document.getElementById('app');
   const feedback = document.getElementById('feedback');
+  const pageTitle = document.title; // Restored on every screen except a mod's own.
   const storage = safeStorage();
   const backend = config.backend === 'mock' ? window.CinnabarMarketMock.createMockApi(storage)
     : config.backend === 'http' && config.api_url ? window.CinnabarMarketHttp.createHttpApi(config.api_url, window.fetch.bind(window), window.location)
@@ -1172,7 +1173,7 @@
     const token = ++generation;
     const route = M.parseRoute(location.hash);
     chrome(route);
-    document.title = 'Marketplace · Cinnabar';
+    document.title = pageTitle;
     try {
       if (route.view === 'catalogue' || route.view === 'library') await catalogue(token, route.view === 'library');
       else if (route.view === 'mod') await project(token, route);
