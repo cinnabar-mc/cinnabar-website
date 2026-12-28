@@ -127,6 +127,8 @@
     let state;
     try { state = JSON.parse(storage.getItem(STORAGE_KEY)); } catch (e) { state = null; }
     if (!state || !state.listings) state = seed(now());
+    state.contributors ||= {};
+    state.membershipSequence ||= 0;
     const save = function () { try { storage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* private mode */ } };
     const ok = function (body) { return { status: 200, body: body }; };
     const fail = function (status, error) { return { status: status, body: { error: error } }; };
@@ -371,12 +373,35 @@
         log("resolved report", report.slug + " " + report.version, body.note);
         return ok(report);
       }],
+      ["GET", /^\/staff\/roles$/, function () {
+        if (me()?.role !== 'owner' || me().suspended) return fail(me() ? 403 : 401, 'Owners only.');
+        return ok(Object.values(state.accounts).filter(a => state.contributors[a.id] || core.atLeast(a, 'admin'))
+          .map(a => ({ account_id: a.id, username: a.username, gamertag: a.xbox?.gamertag, role: a.role, contributor_id: state.contributors[a.id] })));
+      }],
+      ["POST", /^\/staff\/roles$/, function (body) {
+        if (me()?.role !== 'owner' || me().suspended) return fail(me() ? 403 : 401, 'Owners only.');
+        if (!String(body.reason || '').trim()) return fail(400, 'Note why, for the audit log.');
+        if (body.action === 'grant') {
+          const target = Object.values(state.accounts).find(a => a.username && a.username.toLowerCase() === body.username?.trim().toLowerCase());
+          if (!target) return fail(404, 'No Cinnabar account with that username has signed in yet.');
+          if (state.contributors[target.id]) return fail(409, 'This account is already a contributor.');
+          state.contributors[target.id] = ++state.membershipSequence;
+          log('added contributor', target.username, body.reason);
+        } else {
+          const id = Object.keys(state.contributors).find(key => state.contributors[key] === body.id);
+          if (body.action !== 'revoke' || !id) return fail(404, 'Contributor no longer assigned.');
+          delete state.contributors[id];
+          log('removed contributor', name(id), body.reason);
+        }
+        state.audit[0].owner_only = true;
+        return ok({});
+      }],
       ["GET", /^\/staff\/people$/, function () {
         return staffOnly() || ok(Object.values(state.accounts).filter(function (a) { return a.role !== "player"; })
           .sort(function (a, b) { return core.atLeast(b, a.role) - core.atLeast(a, b.role) || a.gamertag.localeCompare(b.gamertag); }));
       }],
       ["POST", /^\/staff\/people\/role$/, function (body) {
-        const target = Object.values(state.accounts).find(function (a) { return a.username && a.username.toLowerCase() === String(body.username || '').trim().toLowerCase(); });
+        const target = Object.values(state.accounts).find(function (a) { return body.account_id ? a.id === body.account_id : a.username && a.username.toLowerCase() === String(body.username || '').trim().toLowerCase(); });
         if (!target) return fail(404, "No Cinnabar account with that username has signed in yet.");
         const check = core.can(me(), "set-role", { target: target, role: body.role });
         if (!check.ok) return fail(403, check.reason);
@@ -384,10 +409,11 @@
         const before = target.role;
         target.role = body.role;
         log("changed role", target.gamertag + ": " + before + " → " + body.role, body.reason);
+        state.audit[0].owner_only = before === 'admin' || target.role === 'admin';
         return ok(target);
       }],
       ["GET", /^\/staff\/audit$/, function () {
-        return staffOnly() || ok(state.audit.slice(0, 200).map(function (entry) { return Object.assign({ actor_name: name(entry.actor) }, entry); }));
+        return staffOnly() || ok(state.audit.filter(row => !row.owner_only || me().role === 'owner').slice(0, 200).map(function (entry) { return Object.assign({ actor_name: name(entry.actor) }, entry); }));
       }],
     ];
 

@@ -1055,3 +1055,60 @@ test('browsing keeps the title the page was published with, and a mod shows its 
   await p.route('#/');
   assert.equal(p.document.title, published);
 });
+
+test('only owners can open Roles, assign overlapping memberships and remove each independently', async () => {
+  const p = await page('#/roles');
+  const nav = () => p.document.querySelector('#navigation a[href="#/roles"]');
+  for (const name of ['MossyCobble', 'PixelWarden', 'RedstoneRook']) {
+    await p.signIn(name);
+    assert.equal(nav(), null);
+    assert.doesNotMatch(p.text(), /Account roles|Contributor|Founder/);
+  }
+  await p.signIn('OreKeeper');
+  assert.ok(nav());
+  assert.match(p.text(), /Account roles/);
+  async function submit() {
+    await p.input('#role-reason', 'Test assignment');
+    p.document.querySelector('form.sidebox').dispatchEvent(new p.window.Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+  }
+  await p.input('#role-username', 'MossyCobble');
+  await submit();
+  const row = () => [...p.document.querySelectorAll('tbody tr')].find(item => item.textContent.includes('MossyCobble'));
+  assert.match(row().textContent, /Remove Contributor/);
+  await p.input('#role-username', 'MossyCobble');
+  const select = p.document.querySelector('#role-choice');
+  select.options[1].selected = true;
+  select.dispatchEvent(new p.window.Event('change'));
+  assert.match(p.text(), /moderate content/);
+  await submit();
+  assert.match(row().textContent, /Remove Admin/);
+  await p.click(row().querySelector('[data-focus-key^="remove:contributor"]'));
+  await submit();
+  assert.doesNotMatch(row().textContent, /Contributor/);
+  await p.click(row().querySelector('[data-focus-key^="remove:admin"]'));
+  await submit();
+  assert.equal(row(), undefined);
+});
+
+test('returning to the Roles dashboard after a session change clears the owner roster', async () => {
+  const api = accountApi();
+  api.account.role = 'owner';
+  const request = api.request;
+  let reads = 0;
+  api.request = async (method, path, body) => {
+    if (path !== '/staff/roles') return request(method, path, body);
+    reads++;
+    return { status: 200, body: [{ username: 'SampleMaker', contributor_id: 1 }] };
+  };
+  const p = await page('#/roles', undefined, api);
+  assert.match(p.text(), /SampleMaker/);
+  visibility(p, true);
+  assert.doesNotMatch(p.text(), /SampleMaker/);
+  api.account.role = 'admin';
+  visibility(p, false);
+  await settle();
+  assert.equal(reads, 1);
+  assert.equal(p.document.querySelector('a[href="#/roles"]'), null);
+  assert.doesNotMatch(p.text(), /SampleMaker/);
+});

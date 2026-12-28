@@ -224,6 +224,16 @@ These are browser preflight checks, not a server authorization or malware verdic
 The API must independently validate uploaded bytes. The validator is bundled by
 `render.py` into ignored `dist/validator/` and lazily fetched during file checks.
 Its license is retained; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### Owner dashboard
+
+Sign in to the marketplace with an owner account and open **Roles** at `/mods/#/roles`.
+Use the Cinnabar username to assign Contributor or Admin. Contributor is independent of
+staff rank. Admin includes marketplace moderation and moderator management. The linked
+Xbox account receives the Contributor collection for Contributor and the Founder collection
+for Admin or Owner. Removing either role preserves the other and any separate item grants.
+Each change needs a reason and a sign-in within the last ten minutes.
+
 ## Release downloads
 
 The line below the download button reads `GET /v1/downloads/count`

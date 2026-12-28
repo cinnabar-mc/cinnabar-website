@@ -121,7 +121,12 @@ public, permanent, and required before publishing or reviewing.
 `POST /v1/me/username` sends `{username}` with credentials and CSRF and returns
 the full `/v1/me` envelope. Use 3–16 ASCII letters, digits or underscores;
 the API checks reserved names and availability.
-Staff records and approvals show `username`; role changes send `username`.
+Staff records and approvals show `username`. On the owner-only Roles dashboard,
+`GET /v1/staff/roles` returns the roster. Contributor changes use
+`POST /v1/staff/roles` with a username to grant or the membership ID to revoke.
+Admin changes use `POST /v1/staff/people/role` with a username to promote or
+the existing account ID to demote to player. Both require a reason. A pending
+Contributor import can be removed before its first verified Xbox link.
 
 `POST /v1/me/xbox/link-code` uses credentials and CSRF and returns
 `{code, expires_in}` (seconds). `POST /v1/me/xbox/unlink` uses the same protections

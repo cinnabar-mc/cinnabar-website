@@ -263,6 +263,7 @@
     const links = [['catalogue', '#/', 'Explore'], ['library', '#/library', 'My library (' + session.library.length + ')']];
     if (account) links.push(['mine', '#/mine', 'Your projects']);
     if (M.atLeast(account, 'moderator')) links.push(['staff', '#/staff/queue', 'Review']);
+    if (canManageRoles()) links.push(['roles', '#/roles', 'Roles']);
     links.push(['submit', '#/submit', 'Publish a mod']);
     document.getElementById('navigation').replaceChildren(...links.map(([view, href, label]) => h('a', {
       href, 'aria-current': route.view === view ? 'page' : null, class: view === 'submit' ? 'publish-link' : '',
@@ -979,6 +980,81 @@
         })))) : h('p', { class: 'empty' }, 'No submitted releases yet. Your draft is available in Publish a mod.'), detail));
   }
 
+  /** A suspended owner cannot see the management link or load the roster. */
+  function canManageRoles() {
+    return session.account?.role === 'owner' && !session.account.suspended;
+  }
+
+  /** Render the private roster only for an active owner. The API independently checks every request. */
+  async function roles(token) {
+    if (!canManageRoles()) return mount(token, h('section', { class: 'empty' }, 'Page unavailable.'));
+    const result = await call('GET', '/staff/roles');
+    if (token !== generation || !canManageRoles()) return;
+    if (result.status !== 200) return mount(token, failure(result.body.error));
+    const panel = h('div');
+    const rows = result.body.map(person => {
+      const label = person.username || person.gamertag || (person.pending_xuid ? 'Xbox ' + person.pending_xuid : person.account_id);
+      const founder = person.role === 'owner' || person.role === 'admin';
+      const remove = (role, title) => button('Remove ' + title, () => editRole(panel, { person, label, role }),
+        'btn quiet', 'remove:' + role + ':' + (person.account_id || person.contributor_id));
+      return h('tr', {}, h('td', {}, h('strong', {}, label),
+        h('div', { class: 'small muted' }, person.gamertag ? 'Xbox · ' + person.gamertag : 'Awaiting Xbox link')),
+      h('td', {}, founder ? h('div', {}, person.role === 'owner' ? 'Owner' : 'Admin') : null,
+        person.contributor_id ? h('div', {}, 'Contributor') : null),
+      h('td', {}, person.contributor_id ? remove('contributor', 'Contributor') : null,
+        person.role === 'admin' ? remove('admin', 'Admin') : null));
+    });
+    editRole(panel);
+    mount(token, h('section', {}, h('h1', {}, 'Account roles'),
+      h('p', { class: 'muted' }, 'Contributors get the Contributor collection. Admins and owners get the Founder collection. Both can apply to one account.'),
+      h('div', { class: 'review-columns gap' }, h('div', {},
+        h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {},
+          ['Account', 'Roles', 'Actions'].map(label => h('th', {}, label)))), h('tbody', {}, rows))),
+        h('p', { class: 'small muted gap' }, 'Cosmetics follow the linked Xbox account. ',
+          h('a', { href: '#/staff/audit' }, 'View audit history'))), panel)));
+  }
+
+  /** Keep staff changes on the existing endpoint and require an explicit reason for either change. */
+  function editRole(panel, removal) {
+    const username = h('input', { id: 'role-username', required: true, maxlength: 64, autocomplete: 'off' });
+    const role = h('select', { id: 'role-choice' }, h('option', { value: 'contributor', selected: true }, 'Contributor'),
+      h('option', { value: 'admin' }, 'Admin'));
+    const reason = h('input', { id: 'role-reason', required: true, maxlength: 500 });
+    const error = h('p', { class: 'error', role: 'alert' });
+    const warning = h('p', { class: 'small muted', 'aria-live': 'polite' });
+    const save = h('button', { type: 'submit', class: 'btn primary' }, removal ? 'Confirm removal' : 'Assign role');
+    function explain() {
+      const admin = (removal ? removal.role : role.value) === 'admin';
+      warning.textContent = admin
+        ? (removal ? 'This returns the account to Player and removes staff powers and Founder access.'
+          : 'Admins can moderate content, manage moderators and wear the Founder collection.')
+        : (removal ? 'This removes Contributor access. Other roles and direct grants stay in place.'
+          : 'Contributors receive cosmetics without staff powers.');
+    }
+    role.addEventListener('change', explain);
+    explain();
+    const form = h('form', { class: 'sidebox', onsubmit: async event => {
+      event.preventDefault();
+      if (save.disabled || !canManageRoles()) return;
+      const admin = (removal ? removal.role : role.value) === 'admin';
+      const data = admin ? { role: removal ? 'player' : 'admin', ...(removal ? { account_id: removal.person.account_id } : { username: username.value.trim() }) }
+        : removal ? { action: 'revoke', id: removal.person.contributor_id } : { action: 'grant', username: username.value.trim() };
+      save.disabled = true;
+      const result = await call('POST', admin ? '/staff/people/role' : '/staff/roles', { ...data, reason: reason.value.trim() });
+      if (!form.isConnected) return;
+      save.disabled = false;
+      if (result.status !== 200) { error.textContent = result.body.error; return; }
+      await render();
+      announce(removal ? 'Role removed.' : 'Role assigned.');
+    } }, h('h2', {}, removal ? 'Remove ' + (removal.role === 'admin' ? 'Admin' : 'Contributor') + ' from ' + removal.label + '?' : 'Assign a role'),
+    removal ? null : [h('label', { class: 'field gap', for: 'role-username' }, 'Cinnabar username', username),
+      h('label', { class: 'field', for: 'role-choice' }, 'Role', role)],
+    warning, h('label', { class: 'field gap', for: 'role-reason' }, 'Reason for the audit log', reason), error, save,
+    removal ? button('Cancel', () => editRole(panel)) : null);
+    panel.replaceChildren(form);
+    if (removal) reason.focus();
+  }
+
   /** Require staff identity and preserve each failed workspace request as an error state. */
   async function staff(token, route) {
     if (!M.atLeast(session.account, 'moderator')) return mount(token, h('section', { class: 'empty' }, h('h2', {}, 'Review workspace'),
@@ -1095,7 +1171,7 @@
   /** Expose role administration while keeping the API as the authorization boundary. */
   function staffPeople(body, people) {
     const name = h('input', { id: 'staff-name', required: true, maxlength: 64 });
-    const role = h('select', { id: 'staff-role' }, ['player', 'moderator', 'admin'].map(value => h('option', { value }, value)));
+    const role = h('select', { id: 'staff-role' }, (canManageRoles() ? ['player', 'moderator', 'admin'] : ['player', 'moderator']).map(value => h('option', { value }, value)));
     const reason = h('textarea', { id: 'staff-reason', required: true, maxlength: 2000 });
     const error = h('p', { class: 'error', role: 'alert' });
     body.append(h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Username'), h('th', {}, 'Role'))),
@@ -1179,6 +1255,7 @@
       else if (route.view === 'mod') await project(token, route);
       else if (route.view === 'submit') await editor(token);
       else if (route.view === 'mine') await mine(token, route);
+      else if (route.view === 'roles') await roles(token);
       else await staff(token, route);
     } catch (_) { mount(token, failure('The response could not be displayed. Please retry.')); }
     if (token === generation) promptUsername();
@@ -1202,6 +1279,11 @@
     window.clearTimeout(refreshTimer);
     window.clearTimeout(xboxPollTimer); window.clearTimeout(xboxClockTimer);
     xboxPollGeneration++; xboxPolling = false;
+    if (liveMode && M.parseRoute(location.hash).view === 'roles') {
+      // Clear private data while hidden and recheck the account after a switch in another tab.
+      if (document.hidden) { generation++; app.replaceChildren(); }
+      else refreshCurrent();
+    }
     if (!document.hidden) {
       scheduleRefresh(generation, M.parseRoute(location.hash));
       updateXboxClock(); scheduleXboxPoll();
