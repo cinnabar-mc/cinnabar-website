@@ -148,10 +148,13 @@
       const admin = chosen() === 'admin';
       const change = admin ? removal ? { role: 'player', account_id: removal.person.account_id } : { role: 'admin', username: name.value.trim() }
         : removal ? { action: 'revoke', id: removal.person.contributor_id } : { action: 'grant', gamertag: name.value.trim() };
+      const token = generation;
       save.disabled = true; error.textContent = '';
       const result = await call('POST', admin ? '/staff/people/role' : '/staff/roles', { ...change, reason: reason.value.trim() });
-      if (!form.isConnected) return;
+      if (token !== generation) return;
       save.disabled = false;
+      // Another person's removal may have replaced this form while its request ran.
+      if (result.status !== 200 && !form.isConnected) return announce(result.body.error, true);
       if (result.status !== 200) {
         const again = result.status === 401 && backend.signIn;
         error.replaceChildren(h('p', {}, again ? 'Role changes need a sign-in from the last 10 minutes.' : result.body.error),
@@ -186,8 +189,7 @@
       ['When', 'Who', 'Change', 'Player', 'Reason'].map(label => h('th', {}, label)))), h('tbody', {}, result.body.map(entry => h('tr', {},
       h('td', {}, h('time', { datetime: new Date(entry.at).toISOString() }, new Date(entry.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))),
       h('td', {}, entry.actor_name), h('td', {}, entry.action.charAt(0).toUpperCase() + entry.action.slice(1)),
-      // The API keeps the Xbox ID beside the name of a contributor; the name is enough here.
-      h('td', {}, entry.target_name || entry.target.replace(/ \(\d+\)$/, '')), h('td', {}, entry.note)))))));
+      h('td', {}, entry.target_name || (/^\d+$/.test(entry.target) ? 'Gamertag unavailable' : entry.target)), h('td', {}, entry.note)))))));
   }
 
   /** Draw the account box and tabs for the current account; tabs exist only for someone who can use them. */
@@ -214,13 +216,13 @@
     catch (_) { mount(token, failure('The response could not be displayed. Please retry.')); }
   }
 
-  /** On returning to the tab, redraw only if the account changed elsewhere, so a half-filled form survives. */
+  /** On returning to the tab, redraw only if the account changed elsewhere, so a half-filled form survives; the API still checks every write. */
   async function recheck() {
     if (document.hidden) return;
     const identity = () => account && [account.id, account.role, account.suspended].join();
     const before = identity(), token = generation;
     const error = await loadAccount(token);
-    if (token === generation && (error || identity() !== before)) await render();
+    if (token === generation && !error && identity() !== before) await render();
   }
 
   window.addEventListener('hashchange', () => { announce(''); render(); });

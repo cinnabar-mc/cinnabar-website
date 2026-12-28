@@ -155,6 +155,12 @@ test('returning to the tab keeps a half-filled form but clears the roster once a
   await p.visible(true);
   await p.visible(false);
   assert.equal(p.document.querySelector('#role-name').value, 'Half typed');
+  const request = http.request;
+  http.request = async () => { throw new Error('offline'); };
+  await p.visible(true);
+  await p.visible(false);
+  assert.equal(p.document.querySelector('#role-name').value, 'Half typed');
+  http.request = request;
   http.account.role = 'player';
   await p.visible(true);
   await p.visible(false);
@@ -164,7 +170,7 @@ test('returning to the tab keeps a half-filled form but clears the roster once a
 
 test('names and reasons are shown as text, and failures can be retried', async () => {
   const markup = '<img src=x onerror=alert(1)>';
-  const entry = { at: 1, actor_name: markup, action: 'added contributor', target: markup + ' (501)', target_name: null, note: markup };
+  const entry = { at: 1, actor_name: markup, action: 'added contributor', target: '501', target_name: markup, note: markup };
   const http = liveApi('owner', { 'GET /staff/roles/audit': { status: 200, body: [entry] }, 'GET /staff/roles': { status: 503, body: { error: 'Down.' } } });
   const p = await page({ http, hash: '#/history' });
   assert.equal(p.document.querySelector('#app img'), null);

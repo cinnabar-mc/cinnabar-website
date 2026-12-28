@@ -1088,7 +1088,7 @@
     const restorable = M.can(session.account, 'restore').ok ? new Set([...latest.values()].filter(entry => entry.action === 'hid listing')) : new Set();
     const columns = ['Who', 'Action', 'Target', 'Note'].concat(restorable.size ? ['Restore'] : []);
     body.append(entries.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, columns.map(name => h('th', {}, name)))),
-      h('tbody', {}, entries.map(entry => h('tr', {}, h('td', {}, entry.actor_name), h('td', {}, entry.action), h('td', {}, entry.target), h('td', {}, entry.note),
+      h('tbody', {}, entries.map(entry => h('tr', {}, h('td', {}, entry.actor_name), h('td', {}, entry.action), h('td', {}, entry.target_name || entry.target), h('td', {}, entry.note),
         restorable.size ? h('td', {}, restorable.has(entry) ? restoreControl(entry.target) : null) : null)))))
       : h('p', { class: 'empty' }, 'No audit entries.'));
   }
