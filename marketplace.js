@@ -985,6 +985,15 @@
     return session.account?.role === 'owner' && !session.account.suspended;
   }
 
+  /** Recheck the active identity before showing the roster again, even if a previous tab had a write in flight. */
+  async function resumeRoles() {
+    const token = ++generation;
+    const result = await loadSession(token);
+    if (token !== generation) return;
+    if (result.status !== 200) return mount(token, failure(result.body.error));
+    await render();
+  }
+
   /** Render the private roster only for an active owner. The API independently checks every request. */
   async function roles(token) {
     if (!canManageRoles()) return mount(token, h('section', { class: 'empty' }, 'Page unavailable.'));
@@ -1282,7 +1291,7 @@
     if (liveMode && M.parseRoute(location.hash).view === 'roles') {
       // Clear private data while hidden and recheck the account after a switch in another tab.
       if (document.hidden) { generation++; app.replaceChildren(); }
-      else refreshCurrent();
+      else resumeRoles();
     }
     if (!document.hidden) {
       scheduleRefresh(generation, M.parseRoute(location.hash));
