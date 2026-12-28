@@ -45,10 +45,11 @@ async function page(hash = '#/', stored, http, options = {}) {
     addEventListener: (name, fn) => { listeners[name] = fn; }, scrollTo() {}, fetch() {}, location,
     navigator: { clipboard: { writeText: async code => { copied.push(code); } } },
     setTimeout: (fn, delay) => { timers.set(++timerId, { fn, at: clock + delay }); return timerId; }, clearTimeout: id => timers.delete(id) };
-  vm.runInNewContext(fs.readFileSync(path.join(root, 'marketplace.js'), 'utf8'), {
+  const context = vm.createContext({
     window: win, document, location, history: { replaceState() {} }, URLSearchParams, URL,
     Date: ClockDate, crypto: webcrypto, AbortController, TextDecoder, TextEncoder, Uint8Array, ArrayBuffer,
   });
+  for (const script of ['marketplace-page.js', 'marketplace.js']) vm.runInContext(fs.readFileSync(path.join(root, script), 'utf8'), context);
   await settle();
   /** Change routes exactly as a browser hashchange would. */
   async function route(hash) { location.hash = hash; listeners.hashchange(); await settle(); }
@@ -1056,59 +1057,15 @@ test('browsing keeps the title the page was published with, and a mod shows its 
   assert.equal(p.document.title, published);
 });
 
-test('only owners can open Roles, assign overlapping memberships and remove each independently', async () => {
+test('the marketplace leaves roles to the dashboard and shows its header tab only to admins and owners', async () => {
   const p = await page('#/roles');
-  const nav = () => p.document.querySelector('#navigation a[href="#/roles"]');
-  for (const name of ['MossyCobble', 'PixelWarden', 'RedstoneRook']) {
+  const tab = p.document.querySelector('.dashboard-link');
+  assert.equal(tab.hidden, true);
+  for (const [name, shown] of [['PixelWarden', false], ['RedstoneRook', true], ['MossyCobble', false], ['OreKeeper', true]]) {
     await p.signIn(name);
-    assert.equal(nav(), null);
-    assert.doesNotMatch(p.text(), /Account roles|Contributor|Founder/);
+    assert.equal(tab.hidden, !shown, name);
+    assert.equal(p.memory.has('cinnabar.dashboard'), shown, name);
+    assert.equal(p.document.querySelector('a[href="#/roles"]'), null);
+    assert.doesNotMatch(p.text(), /Contributor|Founder/);
   }
-  await p.signIn('OreKeeper');
-  assert.ok(nav());
-  assert.match(p.text(), /Account roles/);
-  async function submit() {
-    await p.input('#role-reason', 'Test assignment');
-    p.document.querySelector('form.sidebox').dispatchEvent(new p.window.Event('submit', { bubbles: true, cancelable: true }));
-    await settle();
-  }
-  await p.input('#role-username', 'MossyCobble');
-  await submit();
-  const row = () => [...p.document.querySelectorAll('tbody tr')].find(item => item.textContent.includes('MossyCobble'));
-  assert.match(row().textContent, /Remove Contributor/);
-  await p.input('#role-username', 'MossyCobble');
-  const select = p.document.querySelector('#role-choice');
-  select.options[1].selected = true;
-  select.dispatchEvent(new p.window.Event('change'));
-  assert.match(p.text(), /moderate content/);
-  await submit();
-  assert.match(row().textContent, /Remove Admin/);
-  await p.click(row().querySelector('[data-focus-key^="remove:contributor"]'));
-  await submit();
-  assert.doesNotMatch(row().textContent, /Contributor/);
-  await p.click(row().querySelector('[data-focus-key^="remove:admin"]'));
-  await submit();
-  assert.equal(row(), undefined);
-});
-
-test('returning to the Roles dashboard after a session change clears the owner roster', async () => {
-  const api = accountApi();
-  api.account.role = 'owner';
-  const request = api.request;
-  let reads = 0;
-  api.request = async (method, path, body) => {
-    if (path !== '/staff/roles') return request(method, path, body);
-    reads++;
-    return { status: 200, body: [{ username: 'SampleMaker', contributor_id: 1 }] };
-  };
-  const p = await page('#/roles', undefined, api);
-  assert.match(p.text(), /SampleMaker/);
-  visibility(p, true);
-  assert.doesNotMatch(p.text(), /SampleMaker/);
-  api.account.role = 'admin';
-  visibility(p, false);
-  await settle();
-  assert.equal(reads, 1);
-  assert.equal(p.document.querySelector('a[href="#/roles"]'), null);
-  assert.doesNotMatch(p.text(), /SampleMaker/);
 });

@@ -77,7 +77,7 @@ def jpeg_size(data):
 def describe(html, path, config, published, preview=False):
     """Add a page's link preview, and its canonical address and structured data or a noindex rule.
 
-    `path` is None for error pages. Every other page is recorded in `published` as path -> (title, description).
+    `path` is None for pages kept out of search. Every other page is recorded in `published` as path -> (title, description).
     """
     title = unescape(re.search(r"<title>(.*?)</title>", html, re.S)[1]).strip()
     description = unescape(re.search(r'<meta name="description" content="([^"]*)">', html)[1])

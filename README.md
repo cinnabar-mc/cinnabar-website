@@ -225,14 +225,20 @@ The API must independently validate uploaded bytes. The validator is bundled by
 `render.py` into ignored `dist/validator/` and lazily fetched during file checks.
 Its license is retained; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-### Owner dashboard
+### Staff dashboard
 
-Sign in to the marketplace with an owner account and open **Roles** at `/mods/#/roles`.
-Use the Cinnabar username to assign Contributor or Admin. Contributor is independent of
-staff rank. Admin includes marketplace moderation and moderator management. The linked
-Xbox account receives the Contributor collection for Contributor and the Founder collection
-for Admin or Owner. Removing either role preserves the other and any separate item grants.
-Each change needs a reason and a sign-in within the last ten minutes.
+Admins and owners sign in at `/dashboard/` with the same Google account and session as the marketplace. Anyone else
+sees only the sign-in or a no-access message. The header's Dashboard tab ships hidden on every page; signing in as an
+admin or owner remembers it in that browser and losing the role clears it. It is a shortcut and grants nothing: the API
+checks every request. The page is kept out of search and the sitemap.
+
+- **Contributor** belongs to an Xbox account. Add one by gamertag; no website account or link is needed, and the
+  Contributor collection applies at once. Admins and owners manage contributors.
+- **Admin** belongs to a Cinnabar account, chosen by username. Only owners manage admins. Admins and owners get the
+  Founder collection on their linked Xbox account.
+
+Removing one role keeps the other and any separate item grants. Each change needs a reason, kept under History, and a
+sign-in from the last ten minutes. Moderators are still assigned in the marketplace under Review.
 
 ## Release downloads
 

@@ -455,3 +455,10 @@ body { overflow-x: clip; }
 .restore-control { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 220px; }
 .restore-control input { flex: 1 1 140px; min-width: 0; }
 .restore-control .error:empty { display: none; }
+
+/* Staff dashboard: the marketplace's heading without its scene. */
+.market-heading.dashboard-heading { min-height: 0; padding-block: 48px 24px; }
+.dashboard-login { max-width: 480px; margin-top: 24px; }
+.role-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Buttons are taller than a line of text, so center each row on them. */
+.role-table td { vertical-align: middle; }

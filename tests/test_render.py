@@ -133,7 +133,7 @@ class RenderTests(unittest.TestCase):
             "index.html", "404.html", "downloads.js", "app.js", "activity.js", "presence.js", "history.js", "download-count.js",
             "title.png", "title-720.webp", "title-1440.webp", "docs", "mod", "assets",
             "mods", "marketplace", "marketplace.css", "marketplace-capabilities.js",
-            "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js",
+            "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js", "marketplace-page.js", "dashboard.js", "dashboard",
             "marketplace-validation.js", "marketplace.js", "validator",
             "arcade-scene.js", "arcade-ui.js", "arcade-chart.js",
             "favicon.svg", "apple-touch-icon.png", "robots.txt", "sitemap.xml", "llms.txt",
@@ -179,7 +179,7 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(links[0].get("aria-current"),
                              "page" if route == "mod/index.html" else None)
         self.assertIn((SITE / "site-header.css").read_text(encoding="utf-8"), mod_html)
-        for route in ["index.html", "mod/index.html", "mods/index.html", "404.html", "docs/modding/index.html"]:
+        for route in ["index.html", "mod/index.html", "mods/index.html", "dashboard/index.html", "404.html", "docs/modding/index.html"]:
             html = (self.output / route).read_text(encoding="utf-8")
             self.assertNotIn("@@", html)
             page = Page()
@@ -191,6 +191,10 @@ class RenderTests(unittest.TestCase):
                 self.assertEqual(links, [{"class": "marketplace-link", "href": "/mods/", "aria-current": "page"}])
             else:
                 self.assertEqual(links, [{"class": "marketplace-link", "href": "/mods/"}])
+            # The staff tab ships hidden everywhere; only a remembered admin or owner session reveals it.
+            tab, = [attrs for tag, attrs, _ in page.elements if tag == "a" and attrs.get("class") == "dashboard-link"]
+            self.assertIn("hidden", tab)
+            self.assertEqual(tab.get("aria-current"), "page" if route.startswith("dashboard/") else None)
 
     def test_direct_downloads_are_real_links_before_any_script_runs(self):
         """Give every platform link its Beta address at build time, and make the main key lead to them without scripts."""

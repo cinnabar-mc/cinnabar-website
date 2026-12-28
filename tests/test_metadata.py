@@ -20,7 +20,8 @@ RENDER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(RENDER)
 
 ORIGIN = "https://cinnabar.gg"
-ERROR_PAGES = {"404.html", "docs/modding/404.html"}
+# Pages kept out of search: not-found pages and the staff dashboard.
+UNLISTED = {"404.html", "docs/modding/404.html", "dashboard/index.html"}
 # Files that repeat another page, and the address that page is indexed at.
 COPIES = {"marketplace/index.html": "/mods/", "docs/modding/introduction.html": "/docs/modding/"}
 SITE_PAGES = {"index.html": "/", "mod/index.html": "/mod/", "mods/index.html": "/mods/"}
@@ -86,7 +87,7 @@ class MetadataTests(unittest.TestCase):
             for build in builds:
                 build.result()
         cls.pages = read(cls.output)
-        cls.indexed = {name: page for name, page in cls.pages.items() if name not in ERROR_PAGES}
+        cls.indexed = {name: page for name, page in cls.pages.items() if name not in UNLISTED}
         cls.manifest = json.loads((SOURCE / RENDER.INPUTS["release_manifest"]).read_text(encoding="utf-8"))
 
     def sitemap(self):
@@ -180,11 +181,11 @@ class MetadataTests(unittest.TestCase):
         mod = self.pages["mod/index.html"].entities()["SoftwareApplication"]
         self.assertEqual((mod["name"], mod["softwareRequirements"]), ("Cinnabar Mod", "Cinnabar"))
 
-    def test_error_pages_and_previews_stay_out_of_search(self):
+    def test_unlisted_pages_and_previews_stay_out_of_search(self):
         """The preview deploys to a public address with sample mods, so no page there may be indexed."""
         preview = read(self.preview_output)
         self.assertEqual(set(preview), set(self.pages))
-        for name, page in [*preview.items(), *((name, self.pages[name]) for name in ERROR_PAGES)]:
+        for name, page in [*preview.items(), *((name, self.pages[name]) for name in UNLISTED)]:
             self.assertEqual(page.meta["robots"], ["noindex, follow"], name)
             self.assertNotIn("canonical", page.links, name)
             self.assertEqual(page.graphs, [], name)

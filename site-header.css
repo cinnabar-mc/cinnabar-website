@@ -67,6 +67,7 @@ input, textarea { caret-color: var(--red-line); }
 .site-header .brand-home img { width: 28px; height: 28px; }
 .site-header .socials { display: flex; align-items: center; gap: 4px; margin-right: -12px; }
 .site-header .socials a { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 12px; color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; white-space: nowrap; -webkit-font-smoothing: none; }
+.site-header .socials a[hidden] { display: none; }
 .site-header .socials svg { width: 20px; height: 20px; fill: currentColor; }
 .site-header .socials .github, .site-header .socials .discord { width: 44px; padding: 0; }
 .site-header .github span, .site-header .discord span { display: none; }
@@ -152,6 +153,8 @@ input, textarea { caret-color: var(--red-line); }
   .site-header .nav-short { display: inline; }
   .site-header .socials a[aria-current="page"] { padding-left: 18px; }
   .site-header .socials a[aria-current="page"]::before { left: 6px; }
+  /* Staff trade the GitHub icon for their dashboard tab, so the row still fits. */
+  .site-header .dashboard-link:not([hidden]) ~ .github { display: none; }
 }
 
 /* At 380px and below the start key tightens, and its label may wrap instead of pushing the keys past the screen edge.

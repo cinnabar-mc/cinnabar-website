@@ -8,6 +8,9 @@
   const HOUR = 3600000;
   const DAY = 24 * HOUR;
 
+  /** Sample Xbox players with no Cinnabar account, for the preview's dashboard. */
+  const SAMPLE_PLAYERS = [{ xuid: "xbox-501", gamertag: "Copper Fern" }, { xuid: "xbox-502", gamertag: "NetherNova" }];
+
   /** Sample accounts for the preview's sign-in step. None of these are real players. */
   const PERSONAS = [
     { id: "2535400000000101", gamertag: "MossyCobble", role: "player", blurb: "Player" },
@@ -127,8 +130,7 @@
     let state;
     try { state = JSON.parse(storage.getItem(STORAGE_KEY)); } catch (e) { state = null; }
     if (!state || !state.listings) state = seed(now());
-    state.contributors ||= {};
-    state.membershipSequence ||= 0;
+    if (!state.members) { state.members = [{ id: 1, ...SAMPLE_PLAYERS[0] }]; state.memberSequence = 1; }
     const save = function () { try { storage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* private mode */ } };
     const ok = function (body) { return { status: 200, body: body }; };
     const fail = function (status, error) { return { status: status, body: { error: error } }; };
@@ -174,6 +176,7 @@
         previous: previous ? { version: previous.version, grants: previous.grants, diff: core.grantDiff(previous.grants, v.grants) } : null });
     }
 
+    const adminOnly = function () { return core.atLeast(me(), "admin") && !me().suspended ? null : fail(me() ? 403 : 401, "Admins and owners only."); };
     const staffOnly = function () { return core.atLeast(me(), "moderator") ? null : fail(me() ? 403 : 401, "Staff only."); };
 
     const routes = [
@@ -374,27 +377,38 @@
         return ok(report);
       }],
       ["GET", /^\/staff\/roles$/, function () {
-        if (me()?.role !== 'owner' || me().suspended) return fail(me() ? 403 : 401, 'Owners only.');
-        return ok(Object.values(state.accounts).filter(a => state.contributors[a.id] || core.atLeast(a, 'admin'))
-          .map(a => ({ account_id: a.id, username: a.username, gamertag: a.xbox?.gamertag, role: a.role, contributor_id: state.contributors[a.id] })));
+        const denied = adminOnly();
+        if (denied) return denied;
+        const people = Object.values(state.accounts).map(a => ({ account_id: a.id, username: a.username, role: a.role,
+          xuid: a.xbox?.xuid ?? null, gamertag: a.xbox?.gamertag ?? null, contributor_id: state.members.find(m => m.xuid === a.xbox?.xuid)?.id ?? null }));
+        const linked = new Set(people.map(p => p.xuid));
+        return ok(people.filter(p => p.contributor_id || core.atLeast(p, 'admin')).concat(state.members.filter(m => !linked.has(m.xuid))
+          .map(m => ({ account_id: null, username: null, role: null, xuid: m.xuid, gamertag: m.gamertag, contributor_id: m.id }))));
+      }],
+      ["GET", /^\/staff\/roles\/audit$/, function () {
+        return adminOnly() || ok(state.audit.filter(entry => /^changed role|contributor$/.test(entry.action))
+          .map(entry => ({ actor_name: name(entry.actor), target_name: null, ...entry })));
       }],
       ["POST", /^\/staff\/roles$/, function (body) {
-        if (me()?.role !== 'owner' || me().suspended) return fail(me() ? 403 : 401, 'Owners only.');
+        const denied = adminOnly();
+        if (denied) return denied;
         if (!String(body.reason || '').trim()) return fail(400, 'Note why, for the audit log.');
         if (body.action === 'grant') {
-          const target = Object.values(state.accounts).find(a => a.username && a.username.toLowerCase() === body.username?.trim().toLowerCase());
-          if (!target) return fail(404, 'No Cinnabar account with that username has signed in yet.');
-          if (state.contributors[target.id]) return fail(409, 'This account is already a contributor.');
-          state.contributors[target.id] = ++state.membershipSequence;
-          log('added contributor', target.username, body.reason);
+          const key = String(body.gamertag || '').replaceAll(' ', '').toLowerCase();
+          const player = SAMPLE_PLAYERS.concat(Object.values(state.accounts).map(a => a.xbox).filter(Boolean))
+            .find(p => p.gamertag.replaceAll(' ', '').toLowerCase() === key);
+          if (!player) return fail(404, "Couldn't find that gamertag. Check the spelling, or try again while they're playing Cinnabar.");
+          if (state.members.some(m => m.xuid === player.xuid)) return fail(409, player.gamertag + ' is already a contributor.');
+          state.members.push({ id: ++state.memberSequence, xuid: player.xuid, gamertag: player.gamertag });
+          log('added contributor', player.gamertag, body.reason);
         } else {
-          const id = Object.keys(state.contributors).find(key => state.contributors[key] === body.id);
-          if (body.action !== 'revoke' || !id) return fail(404, 'Contributor no longer assigned.');
-          delete state.contributors[id];
-          log('removed contributor', name(id), body.reason);
+          const member = state.members.find(m => m.id === body.id);
+          if (body.action !== 'revoke' || !member) return fail(404, 'Contributor no longer assigned.');
+          state.members = state.members.filter(m => m !== member);
+          log('removed contributor', member.gamertag, body.reason);
         }
-        state.audit[0].owner_only = true;
-        return ok({});
+        state.audit[0].restricted = true;
+        return ok(body.action === 'grant' ? { gamertag: state.members.at(-1).gamertag } : {});
       }],
       ["GET", /^\/staff\/people$/, function () {
         return staffOnly() || ok(Object.values(state.accounts).filter(function (a) { return a.role !== "player"; })
@@ -408,12 +422,12 @@
         if (!String(body.reason || "").trim()) return fail(400, "Note why, for the audit log.");
         const before = target.role;
         target.role = body.role;
-        log("changed role", target.gamertag + ": " + before + " → " + body.role, body.reason);
-        state.audit[0].owner_only = before === 'admin' || target.role === 'admin';
+        log("changed role to " + body.role, target.username || target.gamertag, body.reason);
+        state.audit[0].restricted = before === 'admin' || target.role === 'admin';
         return ok(target);
       }],
       ["GET", /^\/staff\/audit$/, function () {
-        return staffOnly() || ok(state.audit.filter(row => !row.owner_only || me().role === 'owner').slice(0, 200).map(function (entry) { return Object.assign({ actor_name: name(entry.actor) }, entry); }));
+        return staffOnly() || ok(state.audit.filter(row => !row.restricted || core.atLeast(me(), 'admin')).slice(0, 200).map(function (entry) { return Object.assign({ actor_name: name(entry.actor) }, entry); }));
       }],
     ];
 

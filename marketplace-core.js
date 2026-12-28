@@ -222,7 +222,7 @@
       return { view: view, tab: tab, id: tab === "queue" ? second : undefined };
     }
     if (view === "mine") return { view: view, id: first };
-    if (view === "submit" || view === "library" || view === "roles") return { view: view };
+    if (view === "submit" || view === "library") return { view: view };
     return { view: "catalogue" };
   }
 

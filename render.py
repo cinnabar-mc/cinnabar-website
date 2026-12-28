@@ -41,7 +41,9 @@ WARNING = ("Cinnabar is a non-vanilla client and still in development. Its movem
            "Play on servers at your own risk.")
 # Each page template and where it is published.
 PAGES = (("index.html.in", "index.html"), ("mod.html.in", "mod/index.html"), ("mods.html.in", "mods/index.html"),
-         ("404.html.in", "404.html"))
+         ("dashboard.html.in", "dashboard/index.html"), ("404.html.in", "404.html"))
+# Pages search engines must not list: the not-found page and the staff dashboard.
+UNLISTED = {"404.html", "dashboard/index.html"}
 
 
 def build_book(repository, output, red, header):
@@ -60,7 +62,7 @@ def build_book(repository, output, red, header):
         stylesheet = theme / "cinnabar.css"
         stylesheet.write_text((HERE / "site-header.css").read_text(encoding="utf-8")
                               + stylesheet.read_text(encoding="utf-8").replace("@@RED@@", red))
-        (theme / "header.hbs").write_text(header.replace("@@DOCS_CURRENT@@", ' aria-current="page"').replace("@@MOD_CURRENT@@", "").replace("@@MARKETPLACE_LINK@@", marketplace_link(False)))
+        (theme / "header.hbs").write_text(header.replace("@@DOCS_CURRENT@@", ' aria-current="page"').replace("@@MOD_CURRENT@@", "").replace("@@DASHBOARD_CURRENT@@", "").replace("@@MARKETPLACE_LINK@@", marketplace_link(False)))
         environment = dict(os.environ, **{
             "MDBOOK_OUTPUT__HTML__THEME": "theme",
             "MDBOOK_OUTPUT__HTML__ADDITIONAL_CSS": '["theme/cinnabar.css"]',
@@ -188,12 +190,13 @@ def build(repository, output, marketplace_backend="http"):
     for template, target in PAGES:
         page_header = header.replace("@@DOCS_CURRENT@@", "").replace(
             "@@MOD_CURRENT@@", ' aria-current="page"' if target.startswith("mod/") else "").replace(
+            "@@DASHBOARD_CURRENT@@", ' aria-current="page"' if target.startswith("dashboard/") else "").replace(
             "@@MARKETPLACE_LINK@@", marketplace_link(target.startswith("mods/")))
         page = (HERE / template).read_text(encoding="utf-8").replace("@@SITE_HEADER@@", page_header)
         for marker, value in replacements.items():
             page = page.replace(marker, value)
         page = link_release_assets(page, config)
-        path = None if target == "404.html" else public_path(PurePosixPath(target))
+        path = None if target in UNLISTED else public_path(PurePosixPath(target))
         page = describe(page, path, config, published, preview)
         destination = output / target
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -208,7 +211,7 @@ def build(repository, output, marketplace_backend="http"):
     (output / "marketplace").mkdir(exist_ok=True)
     shutil.copyfile(output / "mods/index.html", output / "marketplace/index.html")
     for script in ("marketplace-core.js", "marketplace-mock.js", "marketplace-http.js",
-                   "marketplace-content.js", "marketplace-validation.js", "marketplace.js"):
+                   "marketplace-content.js", "marketplace-validation.js", "marketplace-page.js", "marketplace.js", "dashboard.js"):
         shutil.copyfile(HERE / script, output / script)
     subprocess.run(["node", str(HERE / "build-validator.mjs"), str(output / "validator")], check=True)
     (output / "downloads.js").write_text("window.CINNABAR_DOWNLOADS = " + json.dumps(config) + ";\n")
