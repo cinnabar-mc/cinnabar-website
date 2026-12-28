@@ -151,10 +151,10 @@
       const token = generation;
       save.disabled = true; error.textContent = '';
       const result = await call('POST', admin ? '/staff/people/role' : '/staff/roles', { ...change, reason: reason.value.trim() });
-      if (token !== generation) return;
+      if (!account) return;
       save.disabled = false;
-      // Another person's removal may have replaced this form while its request ran.
-      if (result.status !== 200 && !form.isConnected) return announce(result.body.error, true);
+      // Another tab or removal may have replaced this form while its request ran.
+      if (result.status !== 200 && (token !== generation || !form.isConnected)) return announce(result.body.error, true);
       if (result.status !== 200) {
         const again = result.status === 401 && backend.signIn;
         error.replaceChildren(h('p', {}, again ? 'Role changes need a sign-in from the last 10 minutes.' : result.body.error),

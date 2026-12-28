@@ -212,13 +212,30 @@ ul#mdbook-searchresults span.teaser em { color: var(--ink); font-weight: 500; }
     .content pre { margin-inline: -8px; }
     .table-wrapper { margin-inline: -8px; }
 }
-/* The menu bar sits at a fixed offset after the wordmark, so the book keeps the wordmark until the phone layout. */
-@media (min-width: 481px) {
+/* The menu bar sits at a fixed offset after the brand, and moves in where the wordmark is hidden. */
+@media (min-width: 561px) {
     .site-header .brand-home span { display: inline; }
+}
+@media (max-width: 560px) {
+    html .page #mdbook-menu-bar { left: calc(var(--gutter) + 40px); }
+}
+@media (min-width: 481px) and (max-width: 860px) {
+    html:has(.dashboard-link:not([hidden])) .page #mdbook-menu-bar { left: calc(var(--gutter) + 40px); }
 }
 /* Below 1080px the marketplace link would run into the sidebar and search controls, so the book drops it there. */
 @media (max-width: 1079px) {
     .site-header .socials a.marketplace-link { display: none; }
+}
+/* The staff-only Dashboard tab needs that room sooner, and the GitHub icon's while the search field is wide. */
+@media (max-width: 1190px) {
+    .site-header:has(.dashboard-link:not([hidden])) .socials a.marketplace-link { display: none; }
+}
+@media (max-width: 1020px) {
+    .site-header:has(.dashboard-link:not([hidden])) .socials a.github { display: none; }
+}
+/* The smallest phones have no room for a link to the book beside the book's own controls. */
+@media (max-width: 380px) {
+    .site-header .socials a.docs { display: none; }
 }
 @media (max-width: 480px) {
     html .page #mdbook-menu-bar { left: 44px; }

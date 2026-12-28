@@ -168,6 +168,22 @@ test('returning to the tab keeps a half-filled form but clears the roster once a
   assert.match(p.text(), /No access/);
 });
 
+test('a role change reports its result after its form is replaced by another tab or a removal', async () => {
+  const roster = { 'GET /staff/roles': { status: 200, body: [{ xuid: '501', gamertag: 'Copper Fern', contributor_id: 1 }] } };
+  const results = [[{ status: 200, body: { gamertag: 'NetherNova' } }, /NetherNova is now a contributor\./], [{ status: 404, body: { error: 'No player found.' } }, /No player found\./]];
+  for (const leave of [p => p.route('#/history'), p => p.click(p.button('Remove Contributor'))]) for (const [answer, message] of results) {
+    const http = liveApi('owner', roster), request = http.request;
+    let finish;
+    http.request = (method, ...rest) => method === 'POST' ? new Promise(resolve => { finish = () => resolve(answer); }) : request(method, ...rest);
+    const p = await page({ http });
+    await p.save('NetherNova', 'Helps with testing');
+    await leave(p);
+    finish();
+    await settle();
+    assert.match(p.document.body.textContent, message);
+  }
+});
+
 test('names and reasons are shown as text, and failures can be retried', async () => {
   const markup = '<img src=x onerror=alert(1)>';
   const entry = { at: 1, actor_name: markup, action: 'added contributor', target: '501', target_name: markup, note: markup };
