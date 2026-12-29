@@ -133,7 +133,7 @@ class RenderTests(unittest.TestCase):
             "index.html", "404.html", "downloads.js", "app.js", "activity.js", "presence.js", "history.js", "download-count.js",
             "title.png", "title-720.webp", "title-1440.webp", "docs", "mod", "assets",
             "mods", "marketplace", "marketplace.css", "marketplace-capabilities.js",
-            "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js", "marketplace-page.js", "dashboard.js", "dashboard",
+            "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js", "marketplace-page.js", "dashboard.js", "dashboard", "setup.js", "setup", "_redirects",
             "marketplace-validation.js", "marketplace.js", "validator",
             "arcade-scene.js", "arcade-ui.js", "arcade-chart.js",
             "favicon.svg", "apple-touch-icon.png", "robots.txt", "sitemap.xml", "llms.txt",
@@ -179,7 +179,7 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(links[0].get("aria-current"),
                              "page" if route == "mod/index.html" else None)
         self.assertIn((SITE / "site-header.css").read_text(encoding="utf-8"), mod_html)
-        for route in ["index.html", "mod/index.html", "mods/index.html", "dashboard/index.html", "404.html", "docs/modding/index.html"]:
+        for route in ["index.html", "mod/index.html", "mods/index.html", "dashboard/index.html", "setup/index.html", "404.html", "docs/modding/index.html"]:
             html = (self.output / route).read_text(encoding="utf-8")
             self.assertNotIn("@@", html)
             page = Page()

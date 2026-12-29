@@ -67,6 +67,13 @@ python3 source.py update
 python3 render.py
 ```
 
+## Shared setups
+
+The client publishes setups through the API and shares `/setup/<id>` links. `_redirects` serves
+`setup.html.in` at every such address, and `setup.js` reads the id from it, fetches the public
+document and shows it as text. **Use this setup** opens `cinnabar://setup/<id>`, where the
+client previews the parts and asks before changing anything.
+
 ## Search and link previews
 
 `metadata.py` adds each page's canonical address, Open Graph and X card tags and JSON-LD from

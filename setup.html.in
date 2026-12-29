@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A creator's Cinnabar setup: cosmetics, resource packs, mods and settings you can preview and use in the client.">
+  <title>Shared setup · Cinnabar</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0708">
+  <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/silkscreen-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/marketplace.css">
+  <style>
+    @@SITE_HEADER_STYLES@@
+    /* Every setup is served from this page at its own address, so every link and asset is absolute. */
+    .setup { display: grid; align-content: start; gap: 32px; max-width: 960px; padding-block: 48px 96px; }
+    .setup .empty h1 { color: var(--ink); }
+    .setup-heading { display: grid; gap: 8px; }
+    .setup-heading h1, .setup dd, .setup li { overflow-wrap: anywhere; }
+    .setup-heading p, .setup-help, .setup-part > p { color: var(--soft); }
+    .setup-use { display: grid; justify-items: start; gap: 12px; }
+    .setup-help { max-width: 68ch; font-size: 15px; }
+    .setup-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; }
+    .setup-part { padding-top: 16px; border-top: 1px solid var(--line); }
+    .setup-part ul, .setup-part ol, .setup-part dl { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+    .setup-part small { color: var(--quiet); font-size: 14px; }
+    .setup-part dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+    .setup-part dt { color: var(--soft); }
+    .setup-part dd { margin: 0; }
+    @media (max-width: 720px) { .setup-parts { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#setup">Skip to setup</a>
+  @@SITE_HEADER@@
+  <div class="shell">
+    <main class="setup" id="setup" tabindex="-1" aria-busy="true"><p class="empty" role="status">Loading setup…</p></main>
+    <noscript><p class="notice">Enable JavaScript to see this setup, or paste its link in the client under Settings, Setups.</p></noscript>
+  </div>
+  <script src="/downloads.js" defer></script>
+  <script src="/marketplace-page.js" defer></script>
+  <script src="/setup.js" defer></script>
+</body>
+</html>
