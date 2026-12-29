@@ -20,6 +20,10 @@ node --test tests/*.test.cjs
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
+Two JavaScript test files check layout in Chrome: the gallery, and `tests/benchmarks-browser.test.cjs`, which runs
+axe and measures targets, overflow, layout shift, focus and the first phone screen in every state of `/benchmarks/`.
+They use `google-chrome` or the browser named by `CHROME_BIN`, and are skipped without one.
+
 `dist/` contains generated files. `source.json` pins a full client commit and
 names the release manifest, API contract, branding and modding book used by the renderer.
 `source.py fetch` materializes only those files and directories in the ignored `.source/` checkout.
@@ -172,10 +176,16 @@ unchanged index costs a 304.
   keeps a row with its status and a link to the run's file.
 - `updatedAt` is the "Updated" time. An index with no runs or rigs reads "No live runs yet" and keeps the sample. Any failed
   request says so beside the results and offers a retry.
-- An entry with a missing, unknown or impossible value is counted as unreadable instead of shown.
+- A new answer is read and rendered in full before it replaces anything, so a bad one leaves the last results and their time
+  in place. An entry with a missing, unknown or impossible value is counted as unreadable instead of shown.
+- History is sorted by capture time and then run ID, the reverse of the API's order, so its last point is always `latest`.
+- The headline's flight comes from the chosen render distance and covers as many of the scene's clients as it can.
+- The Radeon RX 570 and Mac mini stay listed until somebody measures them, under keys such as `placeholder:macos` that no
+  published rig ID can match.
 - The index leaves out what the API fixes for every verified run: field of view, MSAA, VSync, frame cap, and the Minecraft
   and server versions. `PROFILES`, `SUITE` and `renderSetup` in `benchmarks.js` hold those. Update them, and `SCENES`, with the suite.
-- The chosen PC, resolution, render distance and scene are kept in the address.
+- The chosen PC, resolution, render distance and scene are kept in the address. A link to a PC the sample does not have shows
+  nothing until the API answers.
 
 `tests/fixtures/benchmarks-index.synthetic.json` is the index that the API's own validator and store produced from ten
 fictional runs at cinnabar-api `e13f6b2`. Its numbers are only for tests.

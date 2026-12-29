@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b0708">
+  <meta name="theme-color" content="@@THEME_COLOR@@">
   <meta name="description" content="Compare Cinnabar, Retail Bedrock and Perlin on the same PC: average FPS, 1% lows, frame times and chunk loading. Shows sample data until the first live run.">
   <title>Benchmarks · Cinnabar, Retail Bedrock and Perlin</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -16,6 +16,7 @@
     :root { --cinnabar-red: @@RED@@; color-scheme: dark; }
   </style>
   <link rel="stylesheet" href="/benchmarks.css">
+  <script>if (/[?&](rig|resolution|distance|scene)=/.test(location.search)) document.documentElement.dataset.choosing = "";</script>
 </head>
 <body class="benchmarks">
   <a class="skip-to-content" href="#content">Skip to content</a>
@@ -26,28 +27,24 @@
         <h1>Benchmarks</h1>
         <p class="lead">Cinnabar, Retail Bedrock and Perlin on the same PC, in the same scenes.</p>
       </div>
-      <a class="cta" href="#run">Run it on your PC</a>
+      <a class="start" href="#run">Run it<span> on your PC</span></a>
     </div>
     <div class="notice" id="benchmark-notice" data-state="sample">
-      <div class="notice-source" id="benchmark-source">
-        <p class="badge" id="benchmark-badge"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0h2v2H0zM4 0h2v2H4zM8 0h2v2H8zM0 4h2v2H0zM8 4h2v2H8zM0 8h2v2H0zM4 8h2v2H4zM8 8h2v2H8z"/></svg>Sample data · awaiting first live rig upload</p>
-        <p>These numbers are made up to show how results look. No client was measured.</p>
+      <div>
+        <p class="badge" id="benchmark-badge"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0h2v2H0zM4 0h2v2H4zM8 0h2v2H8zM0 4h2v2H0zM8 4h2v2H8zM0 8h2v2H0zM4 8h2v2H4zM8 8h2v2H8z"/></svg>Sample data</p>
+        <p class="freshness" id="benchmark-freshness" role="status"><span>Showing made-up sample data.</span></p>
       </div>
-      <div class="freshness">
-        <p id="benchmark-freshness" role="status"></p>
-        <button type="button" class="quiet-key" id="benchmark-refresh" hidden>Refresh</button>
-      </div>
+      <button type="button" class="quiet-key" id="benchmark-refresh" hidden>Refresh</button>
     </div>
     <div class="filters" id="benchmark-filters">@@BENCHMARK_FILTERS@@</div>
     <p class="visually-hidden" id="benchmark-announcement" role="status"></p>
-    <div id="benchmark-results">
-      <section class="headline" id="benchmark-headline">@@BENCHMARK_HEADLINE@@</section>
-      <section class="section" id="benchmark-trend" hidden>@@BENCHMARK_TREND@@</section>
-      <section class="section" id="benchmark-scenes">@@BENCHMARK_SCENES@@</section>
-      <section class="section" id="benchmark-flights">@@BENCHMARK_FLIGHTS@@</section>
-      <section class="section" id="benchmark-runs" hidden>@@BENCHMARK_RUNS@@</section>
-      <section class="section" id="benchmark-setup">@@BENCHMARK_SETUP@@</section>
-    </div>
+    <section class="headline" id="benchmark-headline">@@BENCHMARK_HEADLINE@@</section>
+    <nav class="jump" id="benchmark-jump" aria-label="On this page">@@BENCHMARK_JUMP@@</nav>
+    <section class="section" id="benchmark-scenes">@@BENCHMARK_SCENES@@</section>
+    <section class="section" id="benchmark-trend" hidden>@@BENCHMARK_TREND@@</section>
+    <section class="section" id="benchmark-flights">@@BENCHMARK_FLIGHTS@@</section>
+    <section class="section" id="benchmark-runs" hidden>@@BENCHMARK_RUNS@@</section>
+    <section class="section" id="benchmark-setup">@@BENCHMARK_SETUP@@</section>
     <section class="section run" id="run" aria-labelledby="run-title">
       <h2 id="run-title">Run it on your PC</h2>
       <p class="intro">These commands install the open-source tool and plan a recording. You also need Rust, each client you want to test and a local server. The guide covers those and the recording itself.</p>

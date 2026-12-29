@@ -23,6 +23,7 @@ colors:
   raise-2: "#211919"
   line: "#2e2423"
   line-strong: "#4c3c39"
+  line-control: "#7d6c65"
   frame-channel: "#3a2d2b"
   ink: "#f6eee7"
   soft: "#d8ccc3"
@@ -153,7 +154,7 @@ spacing:
   "40": "40px"
   "48": "48px"
   "64": "64px"
-  target: "44px"
+  target: "48px"
   header: "64px"
   gutter: "clamp(16px, 4vw, 64px)"
   page: "1360px"
@@ -233,7 +234,7 @@ components:
     textColor: "{colors.soft}"
     typography: "{typography.label-pixel}"
     padding: "0 12px"
-    height: "44px"
+    height: "48px"
   nav-link-current:
     textColor: "{colors.ink}"
     padding: "0 12px 0 24px"
@@ -339,6 +340,7 @@ A phosphor-black cabinet of warm near-blacks, one red pulled from the icon, a si
 - **Raise 2** (#211919): hover faces, selected rows and the face of a selected module slot.
 - **Line** (#2e2423): quiet dividers, the solid header's bottom edge and the quiet box's edge.
 - **Line Strong** (#4c3c39): the 2px edge of every standard pixel box, input borders, chart gridlines and the title rules.
+- **Line Control** (#7d6c65): the edge of filters, fields and status pills on the benchmarks page, at least 3:1 against Ground, Raise and Raise 2.
 - **Frame Channel** (#3a2d2b): the dark channel inside the riveted cabinet frame. It appears only inside that frame.
 - **Ink** (#f6eee7): headings, numbers, the selected and inverted keys, the select-screen frame and tooltip faces.
 - **Soft** (#d8ccc3): secondary prose, nav at rest and captions.
@@ -447,6 +449,7 @@ Every box is a pixel box with square corners. The rounded scale has a single val
 
 The frame vocabulary:
 - **Box** (12px tile, slice 4): a Line Strong edge around a Raise face. This is the standard panel, button and code frame.
+- **Box Control** (slice 4): a Line Control edge around a Raise face, for a control whose edge is what identifies it.
 - **Box Hover** (slice 4): a Quiet edge around a Raise 2 face, for neutral boxes under the pointer.
 - **Box Quiet** (slice 4): a Line edge around a Ground face, for the chart screen and the phone download note.
 - **Box Select** (slice 4): an Ink edge around a Raise 2 face, for a selected item.
@@ -518,16 +521,19 @@ Install steps are numbered stages. Each has a Red Text Silkscreen 700 64px numer
 Wherever a download follows the chosen channel (under the split key, in the install dialog, beside SELECT PLATFORM and in the `/mod/` download note), a line names Nightly while it is chosen. It is Archivo 15px Soft with an 8px Red Line square, and it is hidden while Beta is chosen.
 
 ### Skip Link
-The first Tab stop on home, `/mod/`, the not-found page and every chapter of the book is a Box Ink key in pixel caps that stays off screen until focused. It reads "Skip to content", or "Skip to chapter" in the book.
+The first Tab stop on home, `/mod/`, `/benchmarks/`, the not-found page and every chapter of the book is a 48px Box Ink key in pixel caps that stays off screen until focused. It reads "Skip to content", or "Skip to chapter" in the book.
 
 ### Benchmarks (`/benchmarks/`)
 An Operate surface with no scene, effects or logotype. One Cabinet Frame holds the headline comparison; everything else is rows on the ground with 2px Line dividers.
+- **Start key:** the page's one filled control is an Ink Key with the red menu cursor, because running a benchmark is not a download. On phones it reads "Run it" beside the introduction.
 - **Numbers** are Archivo with tabular figures, 40px 800 for average FPS and 24px 700 for the rest. They are never Silkscreen, whose 4 reads as a 9 at these sizes.
 - **Bars** start at zero and share one scale per column. Cinnabar is Red Line and every other client is Quiet, always beside its name and value.
-- **Status pills** are a 28px outlined box with a 10px pixel mark and a word in pixel caps. Each status has its own mark, so none depends on colour. Failed also takes a Red Line edge.
-- **Charts** are small multiples on a zero baseline with 1px solid gridlines. Each client has its own mark and line: a Red Line square, a hollow Soft square with a dashed line, and a Quiet diamond. Cinnabar is drawn last. The newest values sit beside the names, and the same numbers are in a table below.
-- **Filters** are 56px pixel boxes. The chosen one takes Box Select and the menu cursor, which leaves the power-up key as the only filled control.
-- **Below 1100px** each table row becomes a block with the column's name beside every value.
+- **Status pills** are a 28px outlined box with a 10px pixel mark and a word in pixel caps. Each status has its own mark, so none depends on colour. Failed also takes a Red Line edge, as does the notice when live results do not load.
+- **Charts** are small multiples on a zero baseline with 1px solid gridlines, the middle one labelled. Marks shrink from a hollow Soft square (Retail Bedrock, dashed line) to a Quiet diamond (Perlin) to a Red Line square (Cinnabar, drawn last), so equal values nest. The newest values sit beside the names, and the same numbers are in a table below.
+- **Filters and the scene field** are Box Control frames, 56px tall and 48px on phones, with an edge of at least 3:1. Every key keeps room for the menu cursor, so choosing one never changes its size.
+- **Times** are written one way everywhere: `20 Dec 2026, 14:05 UTC`.
+- **Section links** stick under the header, and jumps and focus stop below both.
+- **Below 1100px** each table row becomes a block with the column's name and direction beside every value. On a 390×844 phone the first FPS figure and its bar are on the first screen.
 - **Tokens:** colours and spaces come from `site-header.css` (`--space-*`, `--target`). Targets here and in the shared header are 48px.
 
 ### Not-Found Page
@@ -552,6 +558,7 @@ A 28×16 stepped track in Line Strong with an 8px Quiet knob reads EFFECTS ON or
 - **Do** give anything drawn with `clip-path`, a pseudo-element face or a `box-shadow` a real `CanvasText` border under `@media (forced-colors: active)`, and mark chosen states with `Highlight`.
 
 ### Don't:
+- **Don't** set measured numbers in pixel type.
 - **Don't** hardcode a red hex anywhere in the site's code.
 - **Don't** set prose, descriptions, warnings, hints or book and marketplace content in pixel type.
 - **Don't** apply scanlines, bloom or glow over prose, or add an effects layer to the book or the marketplace.

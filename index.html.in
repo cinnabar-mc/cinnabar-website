@@ -149,7 +149,7 @@
     .page-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; padding-block: 24px 40px; color: var(--quiet); font: 400 14px/1.5 var(--sans); }
     .foot-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font: 700 16px/1 var(--pixel); text-transform: uppercase; -webkit-font-smoothing: none; }
     .page-foot nav { display: flex; flex-wrap: wrap; }
-    .page-foot nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; }
+    .page-foot nav a { display: inline-flex; align-items: center; min-width: var(--target); min-height: var(--target); padding: 0 12px; color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; }
     .page-foot nav a:hover { background: var(--raise); color: var(--ink); }
 
     /* ---------- Install dialog: numbered stages ---------- */

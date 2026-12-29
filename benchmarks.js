@@ -46,16 +46,18 @@
     sample: ["Sample", "Made-up numbers that show how a result looks."],
     withheld: ["Withheld", "Published, but held back from comparison. The speeds are in the run file."],
     failed: ["Failed", "The run broke a rule, or chunks did not load in time."],
+    inconclusive: ["Inconclusive", "The server was too slow to test this speed, or a slower speed did not pass."],
     absent: ["Not run", "Nobody has measured this on this PC."],
   };
   /** Pixel marks on a 10px grid. Each status has its own shape, so it never depends on colour. */
   const MARKS = {
-    verified: "M8 2h2v2H8zM6 4h2v2H6zM4 6h2v2H4zM2 4h2v2H2zM0 2h2v2H0z",
-    sustained: "M8 2h2v2H8zM6 4h2v2H6zM4 6h2v2H4zM2 4h2v2H2zM0 2h2v2H0z",
+    verified: "M0 4h2v4H0zM2 6h2v4H2zM4 4h2v4H4zM6 2h2v4H6zM8 0h2v4H8z",
+    sustained: "M0 4h2v4H0zM2 6h2v4H2zM4 4h2v4H4zM6 2h2v4H6zM8 0h2v4H8z",
     sample: "M0 0h2v2H0zM4 0h2v2H4zM8 0h2v2H8zM0 4h2v2H0zM8 4h2v2H8zM0 8h2v2H0zM4 8h2v2H4zM8 8h2v2H8z",
     withheld: "M2 0h2v10H2zM6 0h2v10H6z",
     failed: "M0 0h2v2H0zM8 0h2v2H8zM2 2h2v2H2zM6 2h2v2H6zM4 4h2v2H4zM2 6h2v2H2zM6 6h2v2H6zM0 8h2v2H0zM8 8h2v2H8z",
     absent: "M0 4h10v2H0z",
+    inconclusive: "M2 0h6v2H2zM0 2h2v2H0zM8 2h2v2H8zM6 4h2v2H6zM4 6h2v1H4zM4 8h2v2H4z",
   };
 
   /* ---------- Reading ---------- */
@@ -129,10 +131,9 @@
       need(step, "flight speed " + speed);
       const loaded = number(step.min_complete_bp, 1e4, "min_complete_bp") / 100, wait = number(step.p99_visible_ms, 2 ** 32, "p99_visible_ms");
       const [status, reason] = step.sustainable === true ? ["sustained", ""]
-        : step.server_limited ? ["withheld", "The server was too slow to tell."]
-        : loaded < 99 ? ["failed", "Needs 99% loaded."]
-        : wait > 1000 ? ["failed", "Needs chunks within 1,000 ms."]
-        : ["withheld", "A slower speed did not pass."];
+        : step.server_limited ? ["inconclusive", "The server was too slow to tell."]
+        : loaded < 99 || wait > 1000 ? ["failed", `Needs ${[loaded < 99 ? "99% loaded" : "", wait > 1000 ? "≤1,000 ms" : ""].filter(Boolean).join(" and ")}.`]
+        : ["inconclusive", "A slower speed did not pass."];
       return {speed, loaded, wait, status, reason};
     });
     const top = ladder.max_sustainable_bps;
@@ -153,7 +154,7 @@
         continue;
       }
       const summary = summaries.find(entry => entry.client === client), simplified = lod.find(entry => entry.summary.client === client);
-      need(summary, "summary");
+      need(summary && Boolean(simplified) === isSimplified(id), "summary");
       series.results[client] = {...readMetrics(summary.metrics),
         ...(simplified ? {difference: number(simplified.worst_image_diff_bp, 1e4, "worst_image_diff_bp") / 100} : {})};
     }
@@ -162,7 +163,8 @@
         ? {top: entry.max_sustainable_bps === null ? null : number(entry.max_sustainable_bps, 1e4, "max_sustainable_bps"),
           columns: entry.visible_columns_per_sec === null ? null : number(entry.visible_columns_per_sec, 1e9, "visible_columns_per_sec")}
         : {fps: number(entry.avg_fps, 1e6, "avg_fps"), low: number(entry.low_1_fps, 1e6, "low_1_fps"), p99: number(entry.p99_ms, 36e5, "p99_ms")}]))}))
-      .sort((a, b) => a.recorded.localeCompare(b.recorded));
+      // The API lists the newest first and breaks ties by descending run ID. This is that order, reversed.
+      .sort((a, b) => a.recorded === b.recorded ? (a.id < b.id ? -1 : 1) : a.recorded < b.recorded ? -1 : 1);
     return series;
   }
 
@@ -212,7 +214,8 @@
       // Two PCs with the same GPU are told apart by the name their publisher gave them.
       if (rigs.some(other => other !== rig && other.name === rig.name && other.detail === rig.detail)) rig.detail += `, ${rig.key}`;
     }
-    const placeholder = (key, name, detail) => ({key, name, detail, hardware: null, series: [], runs: []});
+    // A colon cannot appear in a published name, so these never collide with one.
+    const placeholder = (key, name, detail) => ({key: "placeholder:" + key, name, detail, hardware: null, series: [], runs: []});
     return [...rigs, ...(rigs.some(rig => rig.hardware.gpu === "radeon_rx570") ? [] : [placeholder("windows", "Radeon RX 570", "Windows")]),
       ...(rigs.some(rig => rig.hardware.system === "macos") ? [] : [placeholder("macos", "Mac mini", "macOS")])];
   }
@@ -220,8 +223,8 @@
   /** Resolves a requested PC, resolution, distance and scene to ones that exist together. */
   function select(index, wanted = {}) {
     const rigs = listRigs(index), rig = rigs.find(entry => entry.key === wanted.rig) || rigs[0];
-    const profiles = Object.keys(PROFILES).filter(id => (rig.series.length ? rig.series : rig.runs).some(entry => entry.profile === id));
-    const profile = profiles.find(id => PROFILES[id][0] === wanted.resolution) || profiles[0] || null;
+    const profiles = Object.keys(PROFILES).filter(id => [...rig.series, ...rig.runs].some(entry => entry.profile === id));
+    const profile = profiles.find(id => PROFILES[id][0] === wanted.resolution) || profiles.find(id => rig.series.some(series => series.profile === id)) || profiles[0] || null;
     const order = Object.keys(SCENES), all = rig.series.filter(series => series.profile === profile).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id) || b.clients.length - a.clients.length);
     for (const series of all) {
       // The same scene can have results for different sets of clients, which never mix.
@@ -235,9 +238,12 @@
     const distances = [...new Set([...all, ...attempts].map(entry => SCENES[entry.id][1]))].sort((a, b) => a - b);
     const distance = distances.map(String).includes(String(wanted.distance)) ? String(wanted.distance) : "all";
     const within = entry => distance === "all" || String(SCENES[entry.id][1]) === distance;
-    const scenes = all.filter(series => !isFlight(series.id) && within(series)), flights = all.filter(series => isFlight(series.id));
-    return {index, rigs, rig, profiles, profile, distances, distance, scenes, scene: scenes.find(series => series.key === wanted.scene) || scenes[0] || null,
-      attempts: attempts.filter(within), flights: flights.filter(within), longest: flights.at(-1) || null,
+    const scenes = all.filter(series => !isFlight(series.id) && within(series)), flights = all.filter(series => isFlight(series.id) && within(series));
+    const scene = scenes.find(series => series.key === wanted.scene) || scenes[0] || null;
+    // The headline's flight has to cover the clients beside it before a longer distance counts.
+    const covers = series => scene ? scene.clients.filter(client => series.clients.includes(client)).length : 0;
+    const flight = [...flights].sort((a, b) => covers(b) - covers(a) || SCENES[b.id][1] - SCENES[a.id][1])[0] || null;
+    return {index, rigs, rig, profiles, profile, distances, distance, scenes, scene, flight, attempts: attempts.filter(within), flights,
       missing: order.filter(id => rig.hardware && !all.some(series => series.id === id) && !attempts.some(entry => entry.id === id) && within({id}))};
   }
 
@@ -261,8 +267,11 @@
   const SHORT = {win: "Faster", tie: "Tie", loss: "Slower"};
   const WORDS = {win: "Cinnabar faster", tie: "Tie", loss: "Cinnabar slower"};
   const leadsOf = series => Object.keys(CLIENTS).filter(client => series.leads[client]).map(client => [client, series.leads[client]]);
-  const day = iso => new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"}).format(new Date(iso));
-  const minute = iso => new Intl.DateTimeFormat("en-GB", {hour: "2-digit", minute: "2-digit", timeZone: "UTC"}).format(new Date(iso)) + " UTC";
+  const format = options => iso => new Intl.DateTimeFormat("en-GB", {...options, timeZone: "UTC"}).format(new Date(iso));
+  const day = format({day: "numeric", month: "short", year: "numeric"}), minute = iso => format({hour: "2-digit", minute: "2-digit"})(iso) + " UTC";
+  /** The one way this page writes a time, on one line or two. */
+  const stamp = iso => `<time datetime="${iso}">${day(iso)}, <span>${minute(iso)}</span></time>`;
+  const stacked = iso => `<time datetime="${iso}">${day(iso)}<small>${minute(iso)}</small></time>`;
   const commitLink = commit => external(`https://github.com/cinnabar-mc/cinnabar/commit/${commit}`, commit.slice(0, 10));
   const count = (value, one, many = one + "s") => `${value} ${value === 1 ? one : many}`;
 
@@ -279,10 +288,11 @@
   function choices(name, label, options, chosen) {
     return `<div class="choice" role="group" aria-label="${esc(label)}"><p class="choice-label" aria-hidden="true">${esc(label)}</p><div class="keys">`
       + options.map(([value, title, note]) => `<button type="button" id="${name}-${esc(value)}" data-${name}="${esc(value)}" aria-pressed="${String(value) === String(chosen)}">`
-        + `<span>${esc(title)}</span>${note ? `<small>${esc(note)}</small>` : ""}</button>`).join("") + "</div></div>";
+        + `<span>${esc(title)}</span>${note ? `<small>${note}</small>` : ""}</button>`).join("") + "</div></div>";
   }
   function renderFilters(view) {
-    const note = rig => !rig.hardware ? "No runs yet" : `${rig.detail} · ${view.index.sample ? "Sample" : rig.series.length ? count(rig.runs.length, "run") : "Not verified"}`;
+    const unmeasured = {waiting: "Not in the sample", ready: "No runs yet", failed: "Unavailable"}[view.answer];
+    const note = rig => !rig.hardware ? unmeasured : `<span class="system">${esc(rig.detail)} · </span>${view.index.sample ? "Sample" : rig.series.length ? count(rig.runs.length, "recent run") : "Not verified"}`;
     const filters = [choices("rig", "PC", view.rigs.map(rig => [rig.key, rig.name, note(rig)]), view.rig.key)];
     if (view.profiles.length > 1) filters.push(choices("resolution", "Resolution", view.profiles.map(id => [PROFILES[id][0], PROFILES[id][0]]), PROFILES[view.profile][0]));
     if (view.distances.length) filters.push(choices("distance", "Render distance", [["all", "All"], ...view.distances.map(value => [value, String(value)])], view.distance));
@@ -299,12 +309,15 @@
     if (value === null || value === undefined) return `${NONE}<span class="visually-hidden">No result</span>`;
     return `<span class="value"><b>${fixed(value, digits)}</b><i>${unit}</i></span><span class="bar" aria-hidden="true"><span style="--share:${longest ? fixed(value / longest * 100, 2) : 0}%"></span></span>`;
   }
-  const empty = (title, body) => `<div class="empty"><h2>${esc(title)}</h2><p>${body}</p></div>`;
+  const empty = (title, body, action = "") => `<div class="empty"><h2 id="headline-title" tabindex="-1">${esc(title)}</h2><p>${body}</p>${action}</div>`;
   /** The headline: every client on one scene, with the bars of each column sharing a scale. */
   function renderHeadline(view) {
-    const {rig, scene, longest: flight} = view;
+    const {rig, scene, flight} = view;
     if (!rig.hardware) {
-      return empty(`No ${rig.name} runs yet`, `Nobody has uploaded a run from ${rig.key === "macos" ? "a Mac with Apple silicon" : "this PC"}. When somebody does, it shows here. You can <a href="#run">record one yourself</a>.`);
+      const mac = rig.detail === "macOS";
+      if (view.answer === "failed") return empty(`${mac ? "Mac" : rig.name} results unavailable`, "Live results did not load, so this page cannot tell whether anyone has measured this PC.", '<button type="button" class="box-key" id="benchmark-retry">Try again</button>');
+      if (view.answer === "waiting") return empty(`No ${rig.name} numbers in the sample`, "Results from this PC show here once somebody publishes them.");
+      return empty(`No ${rig.name} runs yet`, `Nobody has uploaded a run from ${mac ? "a Mac with Apple silicon" : "this PC"}. When somebody does, it shows here. You can <a href="#run">record one yourself</a>.`);
     }
     if (!rig.series.length) {
       return empty("No verified result yet", `This PC has ${count(rig.runs.length, "published run")}, but none was verified, so there is nothing to compare. <a href="#runs-title">See its runs and their files</a>.`);
@@ -315,55 +328,58 @@
     const longest = key => Math.max(0, ...scene.clients.map(client => scene.results[client][key]));
     const top = flight ? Math.max(0, ...flight.clients.map(client => flight.results[client].top || 0)) : 0;
     const columns = [["fps", "Average FPS", "Higher is better"], ["low", "1% low FPS", "Higher is better"], ["median", "Median frame", "Lower is better"],
-      ["p99", "p99 frame", "Lower is better"], ["flight", "Chunk flight", flight ? `At ${SCENES[flight.id][1]} chunks` : "Not measured"], ["speedup", "Speedup", "Cinnabar’s average"]];
+      ["p99", "p99 frame", "Lower is better"], ["flight", "Chunk flight", flight ? `At ${SCENES[flight.id][1]} chunks` : view.distance === "all" ? "Not measured" : `Not measured at ${view.distance} chunks`], ["speedup", "Speedup", "Median visit FPS"]];
+    const ranked = Object.keys(scene.leads).length > 0, none = `${NONE}<span class="visually-hidden">Not compared</span>`;
     const row = client => {
       const values = scene.results[client], lead = scene.leads[client], flown = flight && flight.results[client];
       if (!values) {
         return `<tr role="row" data-client="${client}" data-absent><th role="rowheader" scope="row">${CLIENTS[client]}</th><td role="cell" colspan="6" class="absent">${pill("absent")} ${view.index.sample ? `The sample has no ${CLIENTS[client]} numbers.` : `This run did not include ${CLIENTS[client]}.`}</td></tr>`;
       }
       const cells = [measure(values.fps, longest("fps"), 1, "FPS"), measure(values.low, longest("low"), 1, "FPS"),
-        measure(values.median, longest("median"), 2, "ms"), measure(values.p99, longest("p99"), 2, "ms"), measure(flown ? flown.top : null, top, 0, "blocks/s"),
-        client === "cinnabar" ? '<span class="word">Baseline</span>'
-          : lead ? `<span class="value"><b>${fixed(lead.ratio, 2)}×</b></span><span class="word">${WORDS[lead.verdict]}</span>` : `${NONE}<span class="visually-hidden">Not compared</span>`];
+        measure(values.median, longest("median"), 2, "ms"), measure(values.p99, longest("p99"), 2, "ms"), flown && flown.top === null ? '<span class="word">None passed</span>' : measure(flown ? flown.top : null, top, 0, "blocks/s"),
+        ranked && client === "cinnabar" ? '<span class="word">Baseline</span>'
+          : lead ? `<span class="value"><b>${fixed(lead.ratio, 2)}×</b></span><span class="word">${WORDS[lead.verdict]}</span>` : none];
       return `<tr role="row" data-client="${client}"><th role="rowheader" scope="row">${CLIENTS[client]}</th>`
-        + cells.map((cell, index) => `<td role="cell" class="cell-${columns[index][0]}" data-label="${columns[index][1]}">${cell}</td>`).join("") + "</tr>";
+        + cells.map((cell, index) => `<td role="cell" class="cell-${columns[index][0]}" data-label="${columns[index][1]}" data-note="${esc(columns[index][2])}">${cell}</td>`).join("") + "</tr>";
     };
-    return `<div class="headline-head"><h2 id="headline-title">${esc(scene.name)}</h2>${pill(scene.status)}</div>`
-      + `<p class="verdict"><b>${esc(verdict(scene))}</b> ${esc(SCENES[scene.id][2])} Render distance ${SCENES[scene.id][1]}.</p>`
+    return `<div class="headline-head"><h2 id="headline-title" tabindex="-1">${esc(scene.name)}</h2>${pill(scene.status)}</div>`
+      + `<p class="verdict">${esc(verdict(scene))}</p><p class="about">${esc(SCENES[scene.id][2])} Render distance ${SCENES[scene.id][1]}.</p>`
       + `<table class="scores" role="table" aria-labelledby="headline-title"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Client</th>`
       + columns.map(([, label, note]) => `<th role="columnheader" scope="col">${label}<small>${note}</small></th>`).join("")
       + `</tr></thead><tbody role="rowgroup">${Object.keys(CLIENTS).map(row).join("")}</tbody></table>`;
   }
 
-  /** A scale that ends on a round number at or above the largest value. */
-  function ceiling(value) {
-    const power = 10 ** Math.floor(Math.log10(value || 1));
-    return [1, 1.5, 2, 3, 4, 5, 7.5, 10].map(step => step * power).find(step => step >= value);
+  /** The top of a chart: the next tested speed for a flight, or a round number that leaves room above the largest value. */
+  function ceiling(value, key) {
+    if (key === "top") return SPEEDS.find(speed => speed >= Math.max(value, 64)) || value;
+    const room = value * 1.08 || 1, power = 10 ** Math.floor(Math.log10(room));
+    return [1, 1.2, 1.5, 2, 3, 4, 5, 6, 8, 10].map(step => step * power).find(step => step >= room);
   }
   /** One measurement over time: a line for each client from a zero baseline, a mark for each run and the newest value beside
-      its name. Cinnabar is drawn last, so another client's line never covers it. */
+      its name. Marks shrink from Retail Bedrock to Cinnabar, which is drawn last, so equal values still show every client. */
   function chart(series, key, title, note, unit, digits) {
     const {history} = series, times = history.map(point => Date.parse(point.recorded)), [first, last] = [times[0], times.at(-1)];
     const value = (point, client) => point.values[client] ? point.values[client][key] : null;
-    const top = ceiling(Math.max(...history.flatMap(point => series.clients.map(client => value(point, client) || 0))));
-    const x = index => last === first ? 50 : (times[index] - first) / (last - first) * 100, y = amount => 100 - amount / top * 100;
-    const lines = series.clients.map(client => {
+    const top = ceiling(Math.max(...history.flatMap(point => series.clients.map(client => value(point, client) || 0))), key), round = amount => fixed(amount, amount % 1 ? 1 : 0);
+    // Runs that share one moment are spread evenly, because time cannot separate them.
+    const x = index => last === first ? index / (history.length - 1) * 100 : (times[index] - first) / (last - first) * 100, y = amount => 100 - amount / top * 100;
+    const lines = ["retail", "perlin", "cinnabar"].filter(client => series.clients.includes(client)).map(client => {
       const points = history.map((point, index) => [index, value(point, client)]);
       // A run without a value breaks the line instead of drawing a zero.
       const path = points.map(([index, amount], at) => amount === null ? "" : `${at && points[at - 1][1] !== null ? "L" : "M"}${x(index).toFixed(2)} ${y(amount).toFixed(2)}`).join("");
-      const dots = points.filter(([, amount]) => amount !== null).map(([index, amount]) => `<i data-client="${client}" title="${CLIENTS[client]}, ${day(history[index].recorded)}: ${fixed(amount, digits)} ${unit}" style="--x:${x(index).toFixed(2)}%;--y:${y(amount).toFixed(2)}%"></i>`).join("");
+      const dots = points.filter(([, amount]) => amount !== null).map(([index, amount]) => `<i data-client="${client}" title="${CLIENTS[client]}, ${day(history[index].recorded)}, ${minute(history[index].recorded)}: ${fixed(amount, digits)} ${unit}" style="--x:${x(index).toFixed(2)}%;--y:${y(amount).toFixed(2)}%"></i>`).join("");
       return [`<path data-client="${client}" d="${path}"/>`, dots];
     });
     const latest = client => { const amount = value(history.at(-1), client); return amount === null ? "None passed" : `<b>${fixed(amount, digits)}</b> ${unit}`; };
     return `<figure class="chart"><figcaption>${title}<small>${note}</small></figcaption><ul>${series.clients.map(client => `<li><i data-client="${client}" aria-hidden="true"></i>${CLIENTS[client]} <span>${latest(client)}</span></li>`).join("")}</ul>`
-      + `<div class="plot" aria-hidden="true"><span class="scale">${fixed(top, top % 1 ? 1 : 0)}</span><span class="scale">0</span><div class="area"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines.map(([line]) => line).reverse().join("")}</svg>${lines.map(([, dots]) => dots).reverse().join("")}</div>`
-      + `<span class="date">${day(history[0].recorded)}</span><span class="date">${day(history.at(-1).recorded)}</span></div></figure>`;
+      + `<div class="plot" aria-hidden="true">${[top, top / 2, 0].map(amount => `<span class="scale">${round(amount)}</span>`).join("")}<div class="area"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines.map(([line]) => line).join("")}</svg>${lines.map(([, dots]) => dots).join("")}</div>`
+      + `<span class="date">${stacked(history[0].recorded)}</span><span class="date">${stacked(history.at(-1).recorded)}</span></div></figure>`;
   }
   /** Charts for a series with at least two verified runs, and the same numbers as a table. */
   function renderHistory(series, charts) {
     if (series.history.length < 2) return `<p class="intro">${count(series.history.length, "verified run")} so far. Charts appear after the second.</p>`;
     const rows = [...series.history].reverse().flatMap(point => series.clients.filter(client => point.values[client]).map(client =>
-      `<tr role="row"><th role="rowheader" scope="row">${day(point.recorded)}</th><td role="cell" data-label="Client">${CLIENTS[client]}</td>`
+      `<tr role="row"><th role="rowheader" scope="row">${stacked(point.recorded)}</th><td role="cell" data-label="Client">${CLIENTS[client]}</td>`
       + charts.map(([key, title, , unit, digits]) => `<td role="cell" class="number" data-label="${title}">${point.values[client][key] === null ? "None passed" : `<b>${fixed(point.values[client][key], digits)}</b> ${unit}`}</td>`).join("")
       + `<td role="cell" data-label="Commit"><code>${point.commit.slice(0, 10)}</code></td></tr>`));
     return `<div class="charts">${charts.map(([key, ...labels]) => chart(series, key, ...labels)).join("")}</div>`
@@ -386,29 +402,35 @@
       const {fps} = series.results[client], leads = Object.values(series.leads);
       return leads.some(lead => lead.verdict !== "tie") && fps === Math.max(...series.clients.map(name => series.results[name].fps)) ? `<b>${fixed(fps, 1)}</b>` : fixed(fps, 1);
     };
-    const row = (id, head, current, cells, comparison, status) => `<tr role="row"${current ? ' aria-current="true"' : ""}><th role="rowheader" scope="row">${head}</th>`
+    const row = (id, head, current, cells, comparison, status, className = "") => `<tr role="row"${className ? ` class="${className}"` : ""}${current ? ' aria-current="true"' : ""}><th role="rowheader" scope="row">${head}</th>`
       + `<td role="cell" class="number distance" data-label="Chunks">${SCENES[id][1]}</td>`
       + Object.keys(CLIENTS).map(client => `<td role="cell" class="number" data-label="${CLIENTS[client]}">${cells(client)}</td>`).join("")
-      + `<td role="cell" class="number compare" data-label="Cinnabar speedup">${comparison}</td><td role="cell" class="status" data-label="Status">${status}</td></tr>`;
-    const plain = value => `<span class="lead-line">${value}</span>`;
+      + `<td role="cell" class="compare" data-label="Cinnabar speedup">${comparison}</td><td role="cell" class="status" data-label="Status">${status}</td></tr>`;
+    const evidence = run => `<a class="file-link" href="${esc(fileOf(view, run))}">Run file<span class="visually-hidden"> ${esc(run.id)}</span></a>`;
     const rows = [...scenes.map(series => row(series.id, `<button type="button" id="open-${series.key}" data-scene="${series.key}">${esc(series.name)}</button>`, series === chosen, client => cell(series, client),
-      leadsOf(series).map(([client, lead]) => `<span class="lead-line"><b>${fixed(lead.ratio, 2)}×</b> ${CLIENTS[client]}<i>${SHORT[lead.verdict]}</i></span>`).join("") || plain("Not ranked"), pill(series.status))),
-    ...attempts.map(({id, run}) => row(id, `<span class="scene-name">${esc(SCENES[id][0])}</span>`, false, () => `${NONE}<span class="visually-hidden">Not compared</span>`, plain("Not compared"),
-      `${pill(run.status)}<small>Speeds are in the <a href="${esc(fileOf(view, run))}">run file</a>.</small>`))].join("");
-    return `<h2 id="scenes-title">Scene by scene</h2><p class="intro">Average FPS over every visit. A client wins only when each of its visits beats each of the other’s and its median lead is at least 3%.</p>`
-      + `<table class="rows" role="table" aria-labelledby="scenes-title"><thead role="rowgroup"><tr role="row">${heads([["Scene"], ["Chunks", "number"], ...Object.values(CLIENTS).map(name => [name, "number"]), ["Cinnabar speedup", "number"], ["Status", "status"]])}</tr></thead><tbody role="rowgroup">${rows}</tbody></table>`
+      leadsOf(series).map(([client, lead]) => `<span class="lead-line"><b>${fixed(lead.ratio, 2)}×</b><span>vs ${CLIENTS[client]}</span><i>${SHORT[lead.verdict]}</i></span>`).join("") || "Not ranked", pill(series.status))),
+    ...attempts.map(({id, run}) => row(id, `<span class="scene-name">${esc(SCENES[id][0])}</span>`, false, () => `${NONE}<span class="visually-hidden">Not compared</span>`, "Not compared",
+      `${pill(run.status)}<small>Speeds are in the <a href="${esc(fileOf(view, run))}">run file</a>.</small>`, "attempt"))].join("");
+    // With nothing to compare, the table keeps only what there is to say.
+    const bare = attempts.map(({id, run}) => `<tr role="row"><th role="rowheader" scope="row"><span class="scene-name">${esc(SCENES[id][0])}</span></th><td role="cell" class="status" data-label="Status">${pill(run.status)}</td>`
+      + `<td role="cell" class="evidence-cell" data-label="Evidence">${evidence(run)}<small>Recorded ${stamp(run.recorded)}</small></td></tr>`).join("");
+    const table = (className, labels, body) => `<table class="rows ${className}" role="table" aria-labelledby="scenes-title"><thead role="rowgroup"><tr role="row">${heads(labels)}</tr></thead><tbody role="rowgroup">${body}</tbody></table>`;
+    return `<h2 id="scenes-title">Scene by scene</h2><p class="intro">${scenes.length ? "Average FPS over every visit, and Cinnabar’s speedup by median visit. A client wins only when each of its visits beats each of the other’s and its median lead is at least 3%." : "None of these runs was verified, so their speeds are not compared here."}</p>`
+      + (scenes.length ? table("compared", [["Scene"], ["Chunks", "number"], ...Object.values(CLIENTS).map(name => [name, "number"]), ["Cinnabar speedup", "compare"], ["Status", "status"]], rows)
+        : table("unverified", [["Scene"], ["Status", "status"], ["Evidence"]], bare))
       + (missing.length ? `<details class="more"><summary>${count(missing.length, "scene")} not run</summary><ul>${missing.map(id => `<li><b>${esc(SCENES[id][0])}</b><span>${esc(SCENES[id][2])}</span></li>`).join("")}</ul></details>` : "")
-      + `<dl class="legend">${Object.entries(STATUS).filter(([key]) => key !== "sample" || index.sample).map(([key, [, meaning]]) => `<div><dt>${pill(key)}</dt><dd>${esc(meaning)}</dd></div>`).join("")}</dl>`;
+      + `<dl class="legend">${Object.entries(STATUS).filter(([key]) => key !== "inconclusive" && (key !== "sample" || index.sample)).map(([key, [, meaning]]) => `<div><dt>${pill(key)}</dt><dd>${esc(meaning)}</dd></div>`).join("")}</dl>`;
   }
 
   /** The chunk-flight speeds, each with the evidence that decided it. */
   function renderFlights(view) {
     if (!view.flights.length) return "";
-    return `<h2 id="flight-title">Chunk flight</h2><p class="intro">How fast you can fly over new terrain before it stops loading in time. A speed counts when at least 99% of the view stays loaded and 99% of chunks appear within 1,000 ms.</p>`
+    return `<h2 id="flight-title">Chunk flight</h2><p class="intro">How fast you can fly over new terrain before it stops loading in time. A speed counts when at least 99% of the view stays loaded and 99% of chunks appear within 1,000 ms. It is inconclusive when the server was too slow to tell.</p>`
       + view.flights.map(series => {
         const absent = Object.keys(CLIENTS).filter(client => !series.clients.includes(client)).map(client => CLIENTS[client]);
-        return `<table class="rows ladder" role="table"><caption>Render distance ${SCENES[series.id][1]}${absent.length ? `<span>${esc(absent.join(" and "))}: not run</span>` : ""}</caption><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Speed</th>`
-          + series.clients.map(client => `<th role="columnheader" scope="col">${CLIENTS[client]}<small>${series.results[client].top ? `Up to ${series.results[client].top} blocks/s` : "No speed passed"}</small></th>`).join("")
+        const tops = client => series.results[client].top ? `Up to ${series.results[client].top} blocks/s` : "None passed";
+        return `<table class="rows ladder" role="table"><caption>Render distance ${SCENES[series.id][1]}${view.index.sample ? pill("sample") : ""}${absent.length ? `<span>${esc(absent.join(" and "))}: not run</span>` : ""}<span class="tops" aria-hidden="true">${series.clients.map(client => `<span>${CLIENTS[client]}: <b>${tops(client).toLowerCase()}</b></span>`).join("")}</span></caption><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Speed</th>`
+          + series.clients.map(client => `<th role="columnheader" scope="col">${CLIENTS[client]}<small>${tops(client)}</small></th>`).join("")
           + `</tr></thead><tbody role="rowgroup">${SPEEDS.map((speed, index) => `<tr role="row"><th role="rowheader" scope="row"><span class="speed"><b>${speed}</b> blocks/s</span></th>`
             + series.clients.map(client => {
               const step = series.results[client].steps[index];
@@ -419,20 +441,20 @@
   }
 
   const fileOf = (view, run) => `${view.files}/${run.id}`;
-  const RECENT = 5;
+
   /** Every recent publication from this PC, whatever its outcome, with what is needed to check it. */
   function renderRuns(view) {
-    const {runs} = view.rig;
+    const {runs} = view.rig, {recent} = view;
     if (!runs.length) return "";
-    const row = run => `<tr role="row"><th role="rowheader" scope="row"><time datetime="${run.recorded}">${day(run.recorded)}<small>${minute(run.recorded)}</small></time></th>`
+    const row = run => `<tr role="row"><th role="rowheader" scope="row">${stacked(run.recorded)}</th>`
       + `<td role="cell" class="status" data-label="Status">${pill(run.status)}</td>`
       + `<td role="cell" class="scenes" data-label="Scenes">${esc(run.scenes.slice(0, 2).map(id => SCENES[id][0]).join(", "))}${run.scenes.length > 2 ? ` and ${run.scenes.length - 2} more` : ""}<small>${PROFILES[run.profile][0]} · ${run.clients.map(client => CLIENTS[client]).join(", ")}</small></td>`
-      + `<td role="cell" data-label="Commit">${commitLink(run.commit)}</td><td role="cell" data-label="GPU driver"><span class="fact">${esc(run.driver)}</span></td>`
-      + `<td role="cell" data-label="SHA-256"><button type="button" class="digest" id="digest-${run.id}" data-digest="${run.digest}"><code>${run.digest.slice(0, 10)}…</code> Copy<span class="visually-hidden"> the SHA-256 of ${esc(run.id)}</span></button></td>`
+      + `<td role="cell" class="commit" data-label="Commit">${commitLink(run.commit)}</td><td role="cell" class="driver" data-label="GPU driver"><span class="fact">${esc(run.driver)}</span></td>`
+      + `<td role="cell" class="hash" data-label="SHA-256"><span class="digest"><code>${run.digest.slice(0, 10)}…</code><button type="button" class="box-key" id="digest-${run.id}" data-digest="${run.digest}" aria-label="Copy the SHA-256 of ${esc(run.id)}">Copy</button></span></td>`
       + `<td role="cell" class="file" data-label="File"><a href="${esc(fileOf(view, run))}">Run file<span class="visually-hidden"> ${esc(run.id)}</span></a></td></tr>`;
     const table = (part, label) => `<table class="rows runs" role="table" aria-label="${label}"><thead role="rowgroup"><tr role="row">${heads([["Recorded"], ["Status"], ["Scenes"], ["Commit"], ["GPU driver"], ["SHA-256"], ["File"]])}</tr></thead><tbody role="rowgroup">${part.map(row).join("")}</tbody></table>`;
     return `<h2 id="runs-title">Recent runs</h2><p class="intro">Everything recently published from this PC, including withheld and failed runs. Each file is JSON with every frame time, and you can check your copy against its SHA-256.</p>`
-      + table(runs.slice(0, RECENT), "Recent runs") + (runs.length > RECENT ? `<details class="more"><summary>${count(runs.length - RECENT, "older run")}</summary>${table(runs.slice(RECENT), "Older runs")}</details>` : "")
+      + table(runs.slice(0, recent), "Recent runs") + (runs.length > recent ? `<details class="more"><summary>${count(runs.length - recent, "older run")}</summary>${table(runs.slice(recent), "Older runs")}</details>` : "")
       + '<p class="copy-status" id="digest-status" role="status"></p>';
   }
 
@@ -447,7 +469,7 @@
       ["MSAA", "Off"], ["VSync", "Off"], ["Frame cap", "None"], ["Measured with", SYSTEMS[hardware.system][1]],
       ["Minecraft", SUITE.version], ["Server commit", external(`https://github.com/cinnabar-mc/axolotl-stack/commit/${SUITE.server}`, SUITE.server.slice(0, 10))],
       ["Cinnabar commit", run ? commitLink(run.commit) : unknown],
-      ["Recorded", run ? `<time datetime="${run.recorded}">${day(run.recorded)}, ${minute(run.recorded)}</time>` : unknown],
+      ["Recorded", run ? stamp(run.recorded) : unknown],
     ];
     const source = sample
       ? `No game ran for the sample, so it has no driver, build or date. It comes from ${external(`${REPOSITORY}/blob/${SAMPLE_COMMIT}/examples/windows-rx570.synthetic.html`, "the example report")} in the benchmark’s repository.`
@@ -455,18 +477,21 @@
     return `<h2 id="setup-title">Test setup</h2><p class="intro">${source}</p><dl class="facts">${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
   }
 
-  /** The commands that install the tool and plan exactly what is on screen. */
+  /** The commands that install the tool and plan exactly what is on screen, with the same clients. */
   function command({scene, flights, attempts, profile}) {
-    const {id} = scene || flights[0] || attempts[0] || {id: "vista_12"};
-    return `cargo install --locked --git ${REPOSITORY} bench-cli\nclient-benchmarks plan --scenes ${id}`
+    const series = scene || flights[0], {id, clients} = series || (attempts[0] ? {id: attempts[0].id, clients: attempts[0].run.clients} : {id: "vista_12", clients: Object.keys(CLIENTS)});
+    return `cargo install --locked --git ${REPOSITORY} bench-cli\nclient-benchmarks plan --scenes ${id} --clients ${clients.join(",")}`
       + (profile && profile !== Object.keys(PROFILES)[0] ? ` --profile ${profile}` : "") + " --out input";
   }
 
-  /** Renders every part of the page that depends on the results. `files` is the address run files are under. */
-  function render(index, wanted, files = "") {
-    const view = {...select(index, wanted), files};
-    return {view, filters: renderFilters(view), headline: renderHeadline(view), trend: renderTrend(view), scenes: renderScenes(view), flights: renderFlights(view),
-      runs: renderRuns(view), setup: renderSetup(view), command: esc(command(view))};
+  /** Renders every part of the page that depends on the results. `files` is the address run files are under, `recent` how many
+      runs show before the drawer, and `answer` whether the API has yet to answer ("waiting"), did ("ready") or could not ("failed"). */
+  function render(index, wanted, {files = "", recent = 5, answer = "waiting"} = {}) {
+    const view = {...select(index, wanted), files, recent, answer};
+    const parts = {filters: renderFilters(view), headline: renderHeadline(view), scenes: renderScenes(view), trend: renderTrend(view), flights: renderFlights(view),
+      runs: renderRuns(view), setup: renderSetup(view)};
+    const jumps = [["headline", "Summary"], ["scenes", "Scenes"], ["flights", "Flight"], ["runs", "Runs"], ["setup", "Setup"]].filter(([name]) => parts[name]);
+    return {view, ...parts, jump: jumps.length < 2 ? "" : jumps.map(([name, label]) => `<a href="#benchmark-${name}">${label}</a>`).join(""), command: esc(command(view))};
   }
 
   const api = {CLIENTS, SCENES, STATUS, SUITE, PROFILES, readIndex, listRigs, select, render, command};
@@ -479,78 +504,98 @@
   const url = window.CINNABAR_DOWNLOADS && window.CINNABAR_DOWNLOADS.benchmarks_url;
   const query = new URLSearchParams(location.search);
   let wanted = Object.fromEntries(["rig", "resolution", "distance", "scene"].map(key => [key, query.get(key)]));
-  let live = null, busy = false;
+  const phone = window.matchMedia ? window.matchMedia("(max-width: 560px)") : {matches: false, addEventListener() {}};
+  let live = null, answer = "waiting", busy = false, status = "";
 
-  /** Redraws the results and gives focus back to the control that asked for it. */
-  function draw() {
-    const focused = document.activeElement && document.activeElement.id, parts = render(live || sample, wanted, url + "/runs");
-    for (const name of ["filters", "headline", "trend", "scenes", "flights", "runs", "setup"]) {
+  /** Renders an index without touching the page, so a result that cannot be shown never replaces one that can. */
+  const prepare = (index, state) => render(index, wanted, {files: url + "/runs", recent: phone.matches ? 3 : 5, answer: state});
+  const painted = {};
+  /** Puts prepared parts on the page and gives focus back to the control that asked for them. */
+  function paint(parts) {
+    const focused = document.activeElement && document.activeElement.id;
+    for (const name of ["filters", "headline", "jump", "scenes", "trend", "flights", "runs", "setup"]) {
+      if (painted[name] === parts[name]) continue;
+      painted[name] = parts[name];
       const region = element("benchmark-" + name);
       region.innerHTML = parts[name];
       region.hidden = !parts[name];
     }
     element("benchmark-command").innerHTML = parts.command;
-    element("copy-status").textContent = "";
+    copied(null);
     if (focused && element(focused) && document.activeElement !== element(focused)) element(focused).focus({preventScroll: true});
     return parts.view;
   }
-  /** Applies a choice, keeps it in the address so it can be shared, and reads the new headline out. */
+  const draw = () => paint(prepare(live || sample, answer));
+  const reveal = () => { delete document.documentElement.dataset.choosing; };
+  /** Keeps the choices in the address so it can be shared. The sample is not a PC anybody can link to. */
+  function address(view) {
+    const next = new URLSearchParams();
+    wanted = {rig: view.index.sample && view.rig.hardware ? null : view.rig.key, resolution: view.profiles.length > 1 ? PROFILES[view.profile][0] : null, distance: view.distance, scene: view.scene && view.scene.key};
+    for (const [key, value] of Object.entries(wanted)) if (value && value !== "all") next.set(key, value);
+    history.replaceState(null, "", location.pathname + (String(next) && "?" + next) + location.hash);
+  }
+  /** Applies a choice and reads the new headline out. */
   function choose(change) {
     wanted = {...wanted, ...change};
-    const view = draw(), next = new URLSearchParams();
-    wanted = {rig: view.rig.key, resolution: view.profiles.length > 1 ? PROFILES[view.profile][0] : null, distance: view.distance, scene: view.scene && view.scene.key};
-    for (const [key, value] of Object.entries(wanted)) if (value && value !== "all") next.set(key, value);
-    history.replaceState(null, "", location.pathname + "?" + next + location.hash);
-    element("benchmark-announcement").textContent = !view.scene ? element("benchmark-headline").querySelector("h2").textContent
+    const view = draw();
+    address(view);
+    element("benchmark-announcement").textContent = !view.scene ? element("headline-title").textContent
       : `${view.scene.name}. ` + view.scene.clients.map(client => `${CLIENTS[client]} ${fixed(view.scene.results[client].fps, 1)} FPS`).join(", ");
-  }
-  function clock(date) {
-    const today = date.toDateString() === new Date().toDateString();
-    return `<time datetime="${date.toISOString()}">${esc(date.toLocaleString([], {...(today ? {} : {day: "numeric", month: "short", year: "numeric"}), hour: "numeric", minute: "2-digit"}))}</time>`;
   }
   /** Says where the numbers come from and how fresh they are. */
   function report(state, message) {
-    element("benchmark-notice").dataset.state = live ? "live" : state;
+    status = message;
+    element("benchmark-notice").dataset.state = state;
     element("benchmark-freshness").innerHTML = message;
-    element("benchmark-source").hidden = Boolean(live);
-    // A failed request says nothing about whether live runs exist.
-    element("benchmark-badge").lastChild.textContent = state === "failed" ? "Sample data" : "Sample data · awaiting first live rig upload";
+    element("benchmark-badge").hidden = Boolean(live);
   }
   async function load() {
     if (busy || !url) return;
     busy = true;
-    const button = element("benchmark-refresh");
+    const button = element("benchmark-refresh"), now = () => stamp(new Date().toISOString());
     button.setAttribute("aria-busy", "true");
-    // A quick answer never flashes a loading line.
-    const slow = setTimeout(() => { element("benchmark-freshness").textContent = "Checking for live results…"; }, 300);
-    const now = () => clock(new Date());
+    // What is already known stays on screen while the page asks again. A quick answer never flashes this line.
+    const slow = setTimeout(() => { element("benchmark-freshness").innerHTML = `${status || "<span>Showing made-up sample data.</span>"} <span>Checking for live results…</span>`; }, 300);
     try {
       // The API answers 304 when nothing changed since the browser's own copy.
       const response = await fetch(url, {cache: "no-cache", credentials: "omit", signal: AbortSignal.timeout(5000)});
       if (!response.ok) throw new Error("HTTP " + response.status);
-      const index = readIndex(await response.json());
-      live = index.rigs.length ? index : null;
-      draw();
+      const index = readIndex(await response.json()), next = index.rigs.length ? index : null, parts = prepare(next || sample, "ready");
+      // Everything above can fail. From here the new results are known to be readable and drawable.
+      live = next;
+      answer = "ready";
+      paint(parts);
+      if (live && location.search) address(parts.view);
       const verified = index.runs.filter(run => run.status === "verified").length;
-      report(live ? "live" : "empty", live ? `<b>Updated ${index.updated ? clock(new Date(index.updated)) : now()}.</b> <span>${count(index.runs.length, "recent run")}, ${verified} verified.</span>`
-        + (index.skipped ? ` <span>${count(index.skipped, "entry", "entries")} could not be read.</span>` : "") : `<span>No live runs yet.</span> <span>Checked ${now()}.</span>`);
+      report(live ? "live" : "empty", live ? `<b>Updated ${index.updated ? stamp(index.updated) : now()}.</b> <span>${count(index.runs.length, "recent run")} across ${count(index.rigs.length, "PC")}, ${verified} verified.</span>`
+        + (index.skipped ? ` <span>${count(index.skipped, "entry", "entries")} could not be read.</span>` : "") : `<span>No live runs yet — showing made-up sample data.</span> <span>Checked ${now()}.</span>`);
       button.textContent = "Refresh";
     } catch (_) {
-      report("failed", live ? `<b>Refresh failed at ${now()}.</b> <span>Still showing results${live.updated ? ` updated ${clock(new Date(live.updated))}` : ""}.</span>` : `<b>Live results did not load.</b> <span>Last tried ${now()}.</span>`);
+      const cross = `<svg viewBox="0 0 10 10" aria-hidden="true"><path d="${MARKS.failed}"/></svg>`;
+      if (!live) { answer = "failed"; draw(); }
+      report("failed", live ? `<b>${cross}Refresh failed ${now()}.</b> <span>Still showing results${live.updated ? ` updated ${stamp(live.updated)}` : ""}.</span>`
+        : `<b>${cross}Live results did not load.</b> <span>Showing made-up sample data.</span> <span>Last tried ${now()}.</span>`);
       button.textContent = "Try again";
     } finally {
       clearTimeout(slow);
       busy = false;
       button.removeAttribute("aria-busy");
       button.hidden = false;
+      reveal();
     }
   }
-  /** Copies text and says so. When copying is blocked, `fallback` explains what to do instead. */
-  async function copy(text, status, done, fallback) {
+  /** Marks one copy button as done and puts every other back. */
+  function copied(button) {
+    for (const other of document.querySelectorAll("[data-digest], #copy-command")) other.textContent = other === button ? "Copied" : "Copy";
+    if (!button) for (const id of ["copy-status", "digest-status"]) if (element(id)) element(id).textContent = "";
+  }
+  /** Copies text and says so on the button and to screen readers. When copying is blocked, `fallback` explains what to do instead. */
+  async function copy(button, text, id, done, fallback) {
     try {
       await navigator.clipboard.writeText(text);
-      element(status).textContent = done;
-    } catch (_) { element(status).textContent = fallback(); }
+      copied(button);
+      element(id).textContent = done;
+    } catch (_) { element(id).textContent = fallback(); }
   }
 
   document.addEventListener("click", event => {
@@ -562,18 +607,20 @@
     else if (distance) choose({distance});
     else if (scene) {
       choose({scene});
-      element("benchmark-results").scrollIntoView({block: "start"});
-      element("scene-choice").focus({preventScroll: true});
-    } else if (digest) copy(digest, "digest-status", "SHA-256 copied.", () => `Copying is blocked here. The SHA-256 is ${digest}.`);
-    else if (button.id === "benchmark-refresh") load();
+      element("benchmark-headline").scrollIntoView({block: "start"});
+      element("headline-title").focus({preventScroll: true});
+    } else if (digest) copy(button, digest, "digest-status", "SHA-256 copied.", () => `Copying is blocked here. The SHA-256 is ${digest}.`);
+    else if (button.id === "benchmark-refresh" || button.id === "benchmark-retry") load();
     else if (button.id === "copy-command") {
-      copy(element("benchmark-command").textContent, "copy-status", "Copied.", () => {
+      copy(button, element("benchmark-command").textContent, "copy-status", "Commands copied.", () => {
         getSelection().selectAllChildren(element("benchmark-command"));
         return "Copying is blocked here. The command is selected, so copy it with your keyboard.";
       });
     }
   });
+  phone.addEventListener("change", draw);
   document.addEventListener("change", event => { if (event.target.id === "scene-choice") choose({scene: event.target.value}); });
-  if (location.search) draw();
+  // A link to a PC the sample does not have waits for the answer instead of showing somebody else's numbers.
+  if (location.search && (draw().rig.key === wanted.rig || !wanted.rig)) reveal();
   load();
 })();

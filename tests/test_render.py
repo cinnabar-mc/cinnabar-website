@@ -214,7 +214,9 @@ class RenderTests(unittest.TestCase):
         page.feed(html)
         self.assertEqual([script["src"] for script in page.scripts if "src" in script], ["/downloads.js", "/benchmarks.js"])
         self.assertIn(("link", {"rel": "stylesheet", "href": "/benchmarks.css"}), [(tag, attrs) for tag, attrs, _ in page.elements])
-        self.assertIn("Sample data · awaiting first live rig upload", html)
+        self.assertIn("Showing made-up sample data.", html)
+        ground = re.search(r"--ground: (#[0-9a-f]{6});", (SITE / "site-header.css").read_text(encoding="utf-8"))[1]
+        self.assertIn(("meta", {"name": "theme-color", "content": ground}), [(tag, attrs) for tag, attrs, _ in page.elements])
         self.assertEqual(sum(tag == "tr" and "data-client" in attrs for tag, attrs, _ in page.elements), 3)
         for name in ("benchmarks.css", "benchmarks.js"):
             self.assertEqual((self.output / name).read_bytes(), (SITE / name).read_bytes())

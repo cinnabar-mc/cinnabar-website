@@ -181,7 +181,9 @@ def build(repository, output, marketplace_backend="http"):
     capabilities = capability_descriptors((repository / INPUTS["mod_grants"]).read_text(encoding="utf-8"))
     icon = (repository / INPUTS["icon"]).read_text(encoding="utf-8")
     red = ET.fromstring(icon).find("{http://www.w3.org/2000/svg}rect").attrib["fill"]
+    header_styles = (HERE / "site-header.css").read_text(encoding="utf-8")
     replacements = {
+        "@@THEME_COLOR@@": re.search(r"--ground: (#[0-9a-f]{6});", header_styles)[1],
         "@@DISCORD_MARK@@": (repository / INPUTS["discord_mark"]).read_text(encoding="utf-8").strip(),
         "@@RED@@": red,
         "@@FAVICON@@": "data:image/svg+xml," + quote(icon, safe=""),
@@ -189,7 +191,7 @@ def build(repository, output, marketplace_backend="http"):
         "@@API_ORIGIN@@": api_origin.rstrip("/"),
         "@@TITLE_SRCSET@@": ", ".join(f"/title-{width}.webp {width}w" for width in TITLE_WIDTHS),
         "@@WARNING@@": WARNING,
-        "@@SITE_HEADER_STYLES@@": (HERE / "site-header.css").read_text(encoding="utf-8"),
+        "@@SITE_HEADER_STYLES@@": header_styles,
         "@@ARCADE_STYLES@@": (HERE / "arcade.css").read_text(encoding="utf-8"),
         **benchmark_parts(),
     }
