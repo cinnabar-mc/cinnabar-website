@@ -10,7 +10,10 @@
   /** Open the API backend this build was configured with. A configuration failure is neither the preview nor the live one. */
   function connect(storage, announce) {
     const config = (window.CINNABAR_DOWNLOADS || {}).marketplace || {};
-    if (config.backend === 'mock') return window.CinnabarMarketMock.createMockApi(storage);
+    if (config.backend === 'mock') {
+      const api = window.CinnabarMarketMock.createMockApi(storage);
+      return window.CinnabarProfileMock ? window.CinnabarProfileMock.withProfiles(api, storage) : api;
+    }
     if (config.backend === 'http' && config.api_url) return window.CinnabarMarketHttp.createHttpApi(config.api_url, window.fetch.bind(window), window.location);
     return { backend: 'unavailable', request: async () => ({ status: 503, body: { error: 'Marketplace configuration could not load. Reload this page to retry.' } }),
       signIn: () => announce('Marketplace configuration could not load. Reload this page before signing in.', true) };

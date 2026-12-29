@@ -136,6 +136,7 @@ class RenderTests(unittest.TestCase):
             "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js", "marketplace-page.js", "dashboard.js", "dashboard",
             "marketplace-validation.js", "marketplace.js", "validator",
             "arcade-scene.js", "arcade-ui.js", "arcade-chart.js",
+            "profile", "profile.css", "profile.js", "profile-view.js", "profile-mock.js", "cosmetic-viewer.js", "_redirects",
             "favicon.svg", "apple-touch-icon.png", "robots.txt", "sitemap.xml", "llms.txt",
         })
         self.assertFalse((self.output / self.config["install_script"]).exists())
@@ -179,7 +180,7 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(links[0].get("aria-current"),
                              "page" if route == "mod/index.html" else None)
         self.assertIn((SITE / "site-header.css").read_text(encoding="utf-8"), mod_html)
-        for route in ["index.html", "mod/index.html", "mods/index.html", "dashboard/index.html", "404.html", "docs/modding/index.html"]:
+        for route in ["index.html", "mod/index.html", "mods/index.html", "dashboard/index.html", "profile/index.html", "404.html", "docs/modding/index.html"]:
             html = (self.output / route).read_text(encoding="utf-8")
             self.assertNotIn("@@", html)
             page = Page()
@@ -195,6 +196,15 @@ class RenderTests(unittest.TestCase):
             tab, = [attrs for tag, attrs, _ in page.elements if tag == "a" and attrs.get("class") == "dashboard-link"]
             self.assertIn("hidden", tab)
             self.assertEqual(tab.get("aria-current"), "page" if route.startswith("dashboard/") else None)
+
+    def test_player_addresses_serve_the_profile_page(self):
+        """Every /@handle address must reach the built profile page without a redirect."""
+        RENDER.build(self.repository, self.output)
+        rules = (self.output / "_redirects").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(rules, [path + " /profile/ 200" for path in ("/@:handle", "/@:handle/", "/%40:handle", "/%40:handle/")])
+        for _, page in RENDER.REWRITES:
+            self.assertTrue((self.output / page.strip("/") / "index.html").is_file())
+        self.assertNotIn("@@", (self.output / "profile.css").read_text(encoding="utf-8"))
 
     def test_direct_downloads_are_real_links_before_any_script_runs(self):
         """Give every platform link its Beta address at build time, and make the main key lead to them without scripts."""

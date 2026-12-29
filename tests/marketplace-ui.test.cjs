@@ -47,9 +47,9 @@ async function page(hash = '#/', stored, http, options = {}) {
     setTimeout: (fn, delay) => { timers.set(++timerId, { fn, at: clock + delay }); return timerId; }, clearTimeout: id => timers.delete(id) };
   const context = vm.createContext({
     window: win, document, location, history: { replaceState() {} }, URLSearchParams, URL,
-    Date: ClockDate, crypto: webcrypto, AbortController, TextDecoder, TextEncoder, Uint8Array, ArrayBuffer,
+    Date: ClockDate, crypto: webcrypto, AbortController, TextDecoder, TextEncoder, Uint8Array, ArrayBuffer, structuredClone,
   });
-  for (const script of ['marketplace-page.js', 'marketplace.js']) vm.runInContext(fs.readFileSync(path.join(root, script), 'utf8'), context);
+  for (const script of ['profile-mock.js', 'marketplace-page.js', 'marketplace.js']) vm.runInContext(fs.readFileSync(path.join(root, script), 'utf8'), context);
   await settle();
   /** Change routes exactly as a browser hashchange would. */
   async function route(hash) { location.hash = hash; listeners.hashchange(); await settle(); }
@@ -415,6 +415,23 @@ test('preview review queue has no live refresh status and no stray placeholder t
   const p = await page('#/staff/queue'); await p.signIn('OreKeeper');
   assert.equal(p.document.querySelector('.refresh-controls'), null);
   assert.doesNotMatch(p.text(), /null/);
+});
+
+test('moderators hide a reported profile with a reason and only admins restore it', async () => {
+  const stored = new Map([['cinnabar.profiles.preview.v1', JSON.stringify({ profiles: {}, hidden: {}, reports: [{ id: 1, account_id: 'reported-player',
+    handle: 'Reported', bio: '<b>Buy now</b>', reason: 'spam', details: 'Advertising', reporter_name: 'MossyCobble', at: 0, status: 'open', resolution: '' }] })]]);
+  const p = await page('#/staff/profiles', stored);
+  await p.signIn('PixelWarden');
+  const action = label => [...p.document.querySelectorAll('#app button')].find(control => control.textContent === label);
+  await p.click(action('Hide profile'));
+  assert.match(p.text(), /<b>Buy now<\/b>/);
+  assert.match(p.text(), /Note why/);
+  p.document.querySelector('#app textarea').value = 'Spam';
+  await p.click(action('Hide profile'));
+  assert.match(p.text(), /hidden/);
+  assert.equal(action('Restore profile'), undefined);
+  await p.signIn('RedstoneRook');
+  assert.ok(action('Restore profile'));
 });
 
 test('resolved reports do not expose a pull action without an editable reason', async () => {
@@ -819,7 +836,7 @@ test('a null username prompts once after sign-in and across reloads, and chrome 
   assert.equal(p.document.getElementById('username-dialog').open, true);
   assert.equal(p.document.activeElement.id, 'username-input');
   assert.match(p.document.getElementById('account').textContent, /Choose a username/);
-  assert.match(p.document.getElementById('username-note').textContent, /public.*can’t be changed later/);
+  assert.match(p.document.getElementById('username-note').textContent, /public.*can change it once every 30 days/);
   await p.click(p.document.getElementById('username-close'));
   assert.equal(p.document.getElementById('username-dialog').open, false);
   assert.equal(p.document.activeElement.isConnected, true);

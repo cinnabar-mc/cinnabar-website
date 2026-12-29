@@ -228,7 +228,7 @@
       h('span', { class: 'who small' }, account.username || button('Choose a username', openUsername, 'btn quiet', 'account:username'),
         h('small', { class: 'account-email' }, account.email),
         previewMode || M.atLeast(account, 'moderator') ? h('small', {}, previewMode ? 'Preview account · ' + account.role : account.role) : null),
-      h('div', { class: 'account-actions' },
+      h('div', { class: 'account-actions' }, h('a', { class: 'btn quiet', href: '/profile/' }, 'Profile'),
         button(account.xbox ? 'Xbox linked' : 'Link Xbox', openXbox, 'btn quiet', 'account:xbox'),
         button(previewMode ? 'Switch account' : 'Sign out', previewMode ? signIn : signOut, 'btn quiet', 'account')))
       : button(previewMode ? 'Preview account' : 'Sign in with Google', signIn, 'btn quiet auth-provider', 'account'));
@@ -955,13 +955,14 @@
   async function staff(token, route) {
     if (!M.atLeast(session.account, 'moderator')) return mount(token, h('section', { class: 'empty' }, h('h2', {}, 'Review workspace'),
       h('p', {}, 'Sign in with a moderator or administrator account to continue.'), !session.account ? button('Sign in', signIn, 'btn primary') : null));
-    const tabs = h('nav', { class: 'tabs', 'aria-label': 'Staff workspace' }, [['queue', 'Review queue'], ['reports', 'Reports'], ['people', 'People'], ['audit', 'Audit history']].map(([tab, label]) =>
+    const tabs = h('nav', { class: 'tabs', 'aria-label': 'Staff workspace' }, [['queue', 'Review queue'], ['reports', 'Reports'], ['profiles', 'Profile reports'], ['people', 'People'], ['audit', 'Audit history']].map(([tab, label]) =>
       h('a', { href: '#/staff/' + tab, 'aria-current': route.tab === tab ? 'page' : null }, label)));
     const body = h('div');
-    const response = await call('GET', '/staff/' + route.tab);
+    const response = await call('GET', '/staff/' + (route.tab === 'profiles' ? 'profiles/reports' : route.tab));
     if (response.status !== 200) body.append(failure(response.body.error));
     else if (route.tab === 'queue') await reviewQueue(body, response.body, route.id, token);
     else if (route.tab === 'reports') staffReports(body, response.body);
+    else if (route.tab === 'profiles') staffProfiles(body, response.body);
     else if (route.tab === 'people') staffPeople(body, response.body);
     else staffAudit(body, response.body);
     mount(token, h('section', {}, h('div', { class: 'editor-heading' }, h('div', {}, h('h1', {}, 'Review each release.'),
@@ -1061,6 +1062,30 @@
       return h('article', { class: 'sidebox' }, h('h2', {}, report.name + ' ' + report.version),
         h('p', { class: 'small muted gap' }, report.reason + ' · ' + report.reporter_name + ' · ' + report.status), h('p', { class: 'gap' }, report.details),
         report.status === 'resolved' ? h('p', { class: 'small gap' }, report.resolved_by_name + ': ' + report.resolution) : h('label', { class: 'field gap' }, 'Resolution or removal reason', note), actions, error);
+    })));
+  }
+
+  /** List reported player profiles with the text they showed when reported. Hiding works at once; only admins restore. */
+  function staffProfiles(body, reports) {
+    if (!reports.length) { body.append(h('p', { class: 'empty' }, 'No profile reports.')); return; }
+    body.append(h('div', { class: 'stack' }, reports.map(report => {
+      const open = report.status !== 'resolved', id = 'profile-note-' + report.id;
+      const note = h('textarea', { id, maxlength: 500 });
+      const error = h('p', { class: 'error', role: 'alert' });
+      const act = (label, path, change, done, className) => button(label, async () => {
+        const result = await call('POST', path, change());
+        if (result.status !== 200) { error.textContent = result.body.error; note.focus(); return; }
+        render(); announce(done);
+      }, className, 'profile:' + label + ':' + report.id);
+      const hide = hidden => act(hidden ? 'Hide profile' : 'Restore profile', '/staff/profiles/hide',
+        () => ({ id: report.account_id, hidden, reason: note.value }), '@' + report.handle + (hidden ? ' was hidden.' : ' can be shown again.'));
+      const actions = [open ? act('Resolve report', '/staff/profiles/reports/' + report.id + '/resolve', () => ({ note: note.value }), 'Report resolved.', 'btn primary') : null,
+        !report.hidden ? hide(true) : M.atLeast(session.account, 'admin') ? hide(false) : null].filter(Boolean);
+      return h('article', { class: 'sidebox' }, h('h2', {}, '@' + report.handle),
+        h('p', { class: 'small muted gap' }, [report.reason, report.reporter_name, report.status, report.hidden ? 'hidden' : null].filter(Boolean).join(' · ')),
+        report.bio ? h('p', { class: 'gap' }, 'Bio when reported: ', h('q', {}, report.bio)) : null, report.details ? h('p', { class: 'gap' }, report.details) : null,
+        report.resolution ? h('p', { class: 'small gap' }, report.resolution) : null,
+        actions.length ? h('label', { class: 'field gap', for: id }, 'Note for the audit log. A hidden player sees it.', note) : null, h('div', { class: 'review-actions' }, actions), error);
     })));
   }
 

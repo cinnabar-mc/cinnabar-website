@@ -41,9 +41,13 @@ WARNING = ("Cinnabar is a non-vanilla client and still in development. Its movem
            "Play on servers at your own risk.")
 # Each page template and where it is published.
 PAGES = (("index.html.in", "index.html"), ("mod.html.in", "mod/index.html"), ("mods.html.in", "mods/index.html"),
-         ("dashboard.html.in", "dashboard/index.html"), ("404.html.in", "404.html"))
-# Pages search engines must not list: the not-found page and the staff dashboard.
-UNLISTED = {"404.html", "dashboard/index.html"}
+         ("dashboard.html.in", "dashboard/index.html"),
+         ("profile.html.in", "profile/index.html"), ("404.html.in", "404.html"))
+# Pages search engines must not list: the not-found page, the staff dashboard and the page every player profile shares.
+UNLISTED = {"404.html", "dashboard/index.html", "profile/index.html"}
+# Addresses that serve a page's file without redirecting, in Cloudflare's `_redirects` syntax.
+# Some apps escape the @ or add a slash when they turn an address into a link.
+REWRITES = tuple((f"/{at}:handle{end}", "/profile/") for at in ("@", "%40") for end in ("", "/"))
 
 
 def build_book(repository, output, red, header):
@@ -203,7 +207,9 @@ def build(repository, output, marketplace_backend="http"):
         destination.write_text(page, encoding="utf-8")
     for capture in MOD_CAPTURES:
         shutil.copyfile(HERE / "assets" / "mod" / capture, output / "mod" / capture)
-    (output / "marketplace.css").write_text((HERE / "marketplace.css").read_text(encoding="utf-8").replace("@@RED@@", red), encoding="utf-8")
+    for sheet in ("marketplace.css", "profile.css"):
+        (output / sheet).write_text((HERE / sheet).read_text(encoding="utf-8").replace("@@RED@@", red), encoding="utf-8")
+    (output / "_redirects").write_text("".join(f"{path} {page} 200\n" for path, page in REWRITES), encoding="utf-8")
     serialized = json.dumps(capabilities, ensure_ascii=True)
     (output / "marketplace-capabilities.js").write_text(
         '(function(data){if(typeof module!=="undefined"&&module.exports)module.exports=data;'
@@ -211,7 +217,8 @@ def build(repository, output, marketplace_backend="http"):
     (output / "marketplace").mkdir(exist_ok=True)
     shutil.copyfile(output / "mods/index.html", output / "marketplace/index.html")
     for script in ("marketplace-core.js", "marketplace-mock.js", "marketplace-http.js",
-                   "marketplace-content.js", "marketplace-validation.js", "marketplace-page.js", "marketplace.js", "dashboard.js"):
+                   "marketplace-content.js", "marketplace-validation.js", "marketplace-page.js", "marketplace.js", "dashboard.js",
+                   "cosmetic-viewer.js", "profile-mock.js", "profile-view.js", "profile.js"):
         shutil.copyfile(HERE / script, output / script)
     subprocess.run(["node", str(HERE / "build-validator.mjs"), str(output / "validator")], check=True)
     (output / "downloads.js").write_text("window.CINNABAR_DOWNLOADS = " + json.dumps(config) + ";\n")

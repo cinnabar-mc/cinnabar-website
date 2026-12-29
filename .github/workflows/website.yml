@@ -70,7 +70,7 @@ jobs:
             curl --fail --location --retry 3 "$WEBSITE_URL/${file#dist/}?release=$GITHUB_SHA" \
               -o "$RUNNER_TEMP/served"
             cmp "$file" "$RUNNER_TEMP/served"
-          done < <(find dist -type f -print0)
+          done < <(find dist -type f ! -name _redirects -print0)
 
   # Every commit to a pull request from this repository replaces the preview at
   # dev.cinnabar.gg. Fork PRs never deploy. The marketplace API only accepts the
@@ -118,6 +118,6 @@ jobs:
               fi
               sleep 5
             done
-          done < <(find dist -type f -print0)
+          done < <(find dist -type f ! -name _redirects -print0)
       - name: Summarize
         run: echo "Preview of ${{ github.event.pull_request.head.sha }} is live at https://dev.cinnabar.gg/" >> "$GITHUB_STEP_SUMMARY"

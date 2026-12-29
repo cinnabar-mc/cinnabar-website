@@ -1,0 +1,56 @@
+/* Player profiles: the marketplace's quiet register with one bounded theme colour, used for the banner, badges and stage. */
+.theme-cinnabar { --theme: @@RED@@; }
+.theme-amber { --theme: #c07a1f; }
+.theme-moss { --theme: #5f8a3a; }
+.theme-tide { --theme: #2f7f96; }
+.theme-dusk { --theme: #8a4f9e; }
+.theme-slate { --theme: #6c7688; }
+
+.profile { margin-top: 24px; border: 2px solid var(--line); background: var(--raise); }
+.profile-banner { display: block; width: 100%; height: clamp(112px, 16vw, 208px); object-fit: cover; object-position: bottom; image-rendering: pixelated; }
+.profile-body { display: grid; grid-template-columns: minmax(260px, 5fr) minmax(0, 8fr); gap: 32px 48px; padding: 0 32px 32px; }
+.profile-body-plain { grid-template-columns: minmax(0, 1fr); }
+/* The character stands in front of the banner. */
+.profile-stage { margin-top: -88px; text-align: center; }
+.profile-stage-canvas { display: block; width: 100%; height: auto; max-height: 560px; object-fit: contain; cursor: grab; touch-action: pan-y; }
+.profile-stage-canvas:active { cursor: grabbing; }
+.profile-stage p { color: var(--soft); }
+.profile-about { min-width: 0; padding-top: 32px; }
+.profile h1 { font: 700 clamp(32px, 4vw, 48px)/1.1 var(--sans); letter-spacing: -.02em; text-transform: none; overflow-wrap: anywhere; }
+.profile-at { color: color-mix(in oklab, var(--theme) 60%, var(--ink)); }
+.profile-bio { max-width: 60ch; margin: 12px 0; color: var(--ink); font-size: 18px; overflow-wrap: anywhere; }
+.profile-badges { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 0; padding: 0; list-style: none; }
+.profile-badges li { display: grid; gap: 2px; padding: 10px 14px; border: 2px solid var(--theme); background: color-mix(in oklab, var(--theme) 16%, var(--ground)); }
+.profile-badges strong { font-size: 15px; }
+.profile-badges span { color: var(--soft); font-size: 14px; }
+.profile-showcase { margin-top: 32px; }
+.profile-showcase ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
+.profile-showcase li { padding: 12px; border: 2px solid var(--line-strong); background: var(--ground); font-size: 15px; }
+.profile-showcase canvas { display: block; width: 100%; height: auto; margin-bottom: 8px; }
+.profile-actions { margin-top: 32px; }
+
+/* Editor: the form beside a live preview. */
+.profile-editor { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; margin-top: 24px; }
+.profile-preview { position: sticky; top: 88px; }
+.profile-preview .profile { margin-top: 0; }
+.profile-preview .profile-body { grid-template-columns: minmax(0, 1fr); padding-inline: 24px; }
+.profile-preview .profile-stage-canvas { max-height: 320px; }
+.choices { margin: 0 0 24px; padding: 0; border: 0; }
+.choices legend { margin-bottom: 8px; padding: 0; font: 500 15px/1.3 var(--sans); }
+.choices .row small { display: block; font-size: 14px; }
+.choice-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.choice { position: relative; display: grid; gap: 8px; min-height: 44px; padding: 8px; border: 2px solid var(--line-strong); font-size: 14px; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.choice:hover { border-color: var(--quiet); }
+.choice:has(input:checked) { border-color: var(--ink); background: var(--raise-2); }
+.choice:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.choice-banner, .swatch { display: block; width: 100%; height: 36px; object-fit: cover; image-rendering: pixelated; }
+.swatch { background: var(--theme); }
+.choice-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+
+@media (max-width: 900px) {
+  .profile-body { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 16px 24px; }
+  .profile-stage-canvas { max-height: 420px; }
+  .profile-editor { grid-template-columns: minmax(0, 1fr); }
+  .profile-preview { position: static; }
+}
