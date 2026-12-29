@@ -178,7 +178,9 @@
   /** Reads `GET /v1/benchmarks`. An entry this page cannot read is counted, never shown or silently dropped. */
   function readIndex(body, {sample = false} = {}) {
     need(body && typeof body === "object", "index");
-    const updated = body.updatedAt === null ? null : date(body.updatedAt, "updatedAt"), rigs = new Map(), runs = [];
+    const published = list(body.rigs, "rigs").length + list(body.runs, "runs").length > 0;
+    // Only an index with nothing in it may lack a time. Results without one cannot say how fresh they are.
+    const updated = body.updatedAt === null && (sample || !published) ? null : date(body.updatedAt, "updatedAt"), rigs = new Map(), runs = [];
     let skipped = 0;
     const attempt = read => { try { return read(); } catch (_) { skipped += 1; return null; } };
     const rigOf = (id, hardware) => {
@@ -211,8 +213,10 @@
       .map(rig => ({...rig, name: rig.hardware.gpu === "other" ? "Other GPU" : CHIPS[rig.hardware.gpu], detail: SYSTEMS[rig.hardware.system][0]}));
     for (const rig of rigs) {
       rig.key = rigs.some(other => other !== rig && other.id === rig.id) ? [rig.id, ...Object.values(rig.hardware)].join(".") : rig.id;
-      // Two PCs with the same GPU are told apart by the name their publisher gave them.
-      if (rigs.some(other => other !== rig && other.name === rig.name && other.detail === rig.detail)) rig.detail += `, ${rig.key}`;
+      // PCs with the same GPU are told apart by the name their publisher gave them, or by the rest of their hardware if they share that too.
+      const {system, cpu, memory, refresh} = rig.hardware;
+      rig.tag = !rigs.some(other => other !== rig && other.name === rig.name) ? ""
+        : rig.key === rig.id ? rig.id : `${rig.id}, ${SYSTEMS[system][0]}, ${CHIPS[cpu]}, ${memory} GiB, ${refresh} Hz`;
     }
     // A colon cannot appear in a published name, so these never collide with one.
     const placeholder = (key, name, detail) => ({key: "placeholder:" + key, name, detail, hardware: null, series: [], runs: []});
@@ -240,9 +244,9 @@
     const within = entry => distance === "all" || String(SCENES[entry.id][1]) === distance;
     const scenes = all.filter(series => !isFlight(series.id) && within(series)), flights = all.filter(series => isFlight(series.id) && within(series));
     const scene = scenes.find(series => series.key === wanted.scene) || scenes[0] || null;
-    // The headline's flight has to cover the clients beside it before a longer distance counts.
-    const covers = series => scene ? scene.clients.filter(client => series.clients.includes(client)).length : 0;
-    const flight = [...flights].sort((a, b) => covers(b) - covers(a) || SCENES[b.id][1] - SCENES[a.id][1])[0] || null;
+    // The headline's flight should be of exactly the clients beside it, or else of as many as possible, before a longer distance counts.
+    const same = series => scene && series.clients.join() === scene.clients.join() ? 1 : 0, covers = series => scene ? scene.clients.filter(client => series.clients.includes(client)).length : 0;
+    const flight = [...flights].sort((a, b) => same(b) - same(a) || covers(b) - covers(a) || SCENES[b.id][1] - SCENES[a.id][1])[0] || null;
     return {index, rigs, rig, profiles, profile, distances, distance, scenes, scene, flight, attempts: attempts.filter(within), flights,
       missing: order.filter(id => rig.hardware && !all.some(series => series.id === id) && !attempts.some(entry => entry.id === id) && within({id}))};
   }
@@ -252,6 +256,8 @@
   const escapes = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"};
   const esc = value => String(value).replace(/[&<>"']/g, character => escapes[character]);
   const fixed = (value, digits) => value.toLocaleString("en-US", {minimumFractionDigits: digits, maximumFractionDigits: digits});
+  /** A share to one decimal, or two where rounding would seem to reach the 99% a flight needs, or all of it. */
+  const percent = value => fixed(value, value !== 100 && (Math.abs(value - 99) < .095 || value > 99.9) ? 2 : 1);
   const NONE = '<span class="none" aria-hidden="true">--</span>';
   const external = (href, label) => `<a href="${esc(href)}">${esc(label)}</a>`;
 
@@ -275,6 +281,9 @@
   const commitLink = commit => external(`https://github.com/cinnabar-mc/cinnabar/commit/${commit}`, commit.slice(0, 10));
   const count = (value, one, many = one + "s") => `${value} ${value === 1 ? one : many}`;
 
+  /** The clients a ranked scene should compare Cinnabar with but has no comparison for. */
+  const unpaired = series => isSimplified(series.id) || isJoin(series.id) || !series.clients.includes("cinnabar") ? [] : series.clients.filter(client => client !== "cinnabar" && !series.leads[client]);
+
   /** Explains a scene's result in one line, including why it has no winner. */
   function verdict(series) {
     if (isSimplified(series.id)) {
@@ -282,7 +291,9 @@
       return `Not ranked, because each client simplifies distant terrain in its own way. Image difference from full detail: ${differences.join(", ")}.`;
     }
     if (isJoin(series.id)) return "Not ranked, because joining is timed separately from frame rate.";
-    return leadsOf(series).map(([client, lead]) => outcome(client, lead) + ".").join(" ") || "Not ranked, because Cinnabar did not run.";
+    if (!series.clients.includes("cinnabar")) return "Not ranked, because Cinnabar did not run.";
+    const missing = unpaired(series);
+    return [...leadsOf(series).map(([client, lead]) => outcome(client, lead) + "."), ...(missing.length ? [`Comparison data unavailable for ${missing.map(client => CLIENTS[client]).join(" and ")}.`] : [])].join(" ");
   }
 
   function choices(name, label, options, chosen) {
@@ -292,7 +303,7 @@
   }
   function renderFilters(view) {
     const unmeasured = {waiting: "Not in the sample", ready: "No runs yet", failed: "Unavailable"}[view.answer];
-    const note = rig => !rig.hardware ? unmeasured : `<span class="system">${esc(rig.detail)} · </span>${view.index.sample ? "Sample" : rig.series.length ? count(rig.runs.length, "recent run") : "Not verified"}`;
+    const note = rig => !rig.hardware ? unmeasured : `<span class="system">${esc(rig.detail)} · </span>${rig.tag ? `<span class="tag">${esc(rig.tag)}</span> · ` : ""}${view.index.sample ? "Sample" : rig.series.length ? count(rig.runs.length, "recent run") : "Not verified"}`;
     const filters = [choices("rig", "PC", view.rigs.map(rig => [rig.key, rig.name, note(rig)]), view.rig.key)];
     if (view.profiles.length > 1) filters.push(choices("resolution", "Resolution", view.profiles.map(id => [PROFILES[id][0], PROFILES[id][0]]), PROFILES[view.profile][0]));
     if (view.distances.length) filters.push(choices("distance", "Render distance", [["all", "All"], ...view.distances.map(value => [value, String(value)])], view.distance));
@@ -327,8 +338,11 @@
     }
     const longest = key => Math.max(0, ...scene.clients.map(client => scene.results[client][key]));
     const top = flight ? Math.max(0, ...flight.clients.map(client => flight.results[client].top || 0)) : 0;
+    const named = clients => clients.map(client => CLIENTS[client]).join(" and ");
+    const without = flight ? scene.clients.filter(client => !flight.clients.includes(client)) : [], extra = flight ? flight.clients.filter(client => !scene.clients.includes(client)) : [];
+    const source = without.length ? `, from a run without ${named(without)}` : extra.length ? `, from a run that also had ${named(extra)}` : "";
     const columns = [["fps", "Average FPS", "Higher is better"], ["low", "1% low FPS", "Higher is better"], ["median", "Median frame", "Lower is better"],
-      ["p99", "p99 frame", "Lower is better"], ["flight", "Chunk flight", flight ? `At ${SCENES[flight.id][1]} chunks` : view.distance === "all" ? "Not measured" : `Not measured at ${view.distance} chunks`], ["speedup", "Speedup", "Median visit FPS"]];
+      ["p99", "p99 frame", "Lower is better"], ["flight", "Chunk flight", flight ? `At ${SCENES[flight.id][1]} chunks${source}` : view.distance === "all" ? "Not measured" : `Not measured at ${view.distance} chunks`], ["speedup", "Speedup", "Median visit FPS"]];
     const ranked = Object.keys(scene.leads).length > 0, none = `${NONE}<span class="visually-hidden">Not compared</span>`;
     const row = client => {
       const values = scene.results[client], lead = scene.leads[client], flown = flight && flight.results[client];
@@ -388,7 +402,7 @@
   }
   function renderTrend({index, scene}) {
     if (index.sample || !scene) return "";
-    return `<h2 id="trend-title">Over time</h2><p class="intro">Verified runs of ${esc(scene.name)} on this PC, up to the last 30.</p>`
+    return `<h2 id="trends">Over time</h2><p class="intro">Verified runs of ${esc(scene.name)} on this PC, up to the last 30.</p>`
       + renderHistory(scene, [["fps", "Average FPS", "Higher is better", "FPS", 1], ["low", "1% low FPS", "Higher is better", "FPS", 1], ["p99", "p99 frame", "Lower is better", "ms", 2]]);
   }
 
@@ -408,7 +422,7 @@
       + `<td role="cell" class="compare" data-label="Cinnabar speedup">${comparison}</td><td role="cell" class="status" data-label="Status">${status}</td></tr>`;
     const evidence = run => `<a class="file-link" href="${esc(fileOf(view, run))}">Run file<span class="visually-hidden"> ${esc(run.id)}</span></a>`;
     const rows = [...scenes.map(series => row(series.id, `<button type="button" id="open-${series.key}" data-scene="${series.key}">${esc(series.name)}</button>`, series === chosen, client => cell(series, client),
-      leadsOf(series).map(([client, lead]) => `<span class="lead-line"><b>${fixed(lead.ratio, 2)}×</b><span>vs ${CLIENTS[client]}</span><i>${SHORT[lead.verdict]}</i></span>`).join("") || "Not ranked", pill(series.status))),
+      leadsOf(series).map(([client, lead]) => `<span class="lead-line"><b>${fixed(lead.ratio, 2)}×</b><span>vs ${CLIENTS[client]}</span><i>${SHORT[lead.verdict]}</i></span>`).join("") + unpaired(series).map(client => `<span class="lead-line"><b>--</b><span>vs ${CLIENTS[client]}</span><i>Unavailable</i></span>`).join("") || "Not ranked", pill(series.status))),
     ...attempts.map(({id, run}) => row(id, `<span class="scene-name">${esc(SCENES[id][0])}</span>`, false, () => `${NONE}<span class="visually-hidden">Not compared</span>`, "Not compared",
       `${pill(run.status)}<small>Speeds are in the <a href="${esc(fileOf(view, run))}">run file</a>.</small>`, "attempt"))].join("");
     // With nothing to compare, the table keeps only what there is to say.
@@ -429,17 +443,19 @@
       + view.flights.map(series => {
         const absent = Object.keys(CLIENTS).filter(client => !series.clients.includes(client)).map(client => CLIENTS[client]);
         const tops = client => series.results[client].top ? `Up to ${series.results[client].top} blocks/s` : "None passed";
-        return `<table class="rows ladder" role="table"><caption>Render distance ${SCENES[series.id][1]}${view.index.sample ? pill("sample") : ""}${absent.length ? `<span>${esc(absent.join(" and "))}: not run</span>` : ""}<span class="tops" aria-hidden="true">${series.clients.map(client => `<span>${CLIENTS[client]}: <b>${tops(client).toLowerCase()}</b></span>`).join("")}</span></caption><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Speed</th>`
+        return `<table class="rows ladder" role="table"><caption>Render distance ${SCENES[series.id][1]}${view.index.sample ? pill("sample") : ""}${absent.length ? `<span class="missing">${esc(absent.join(" and "))}: not run</span>` : ""}<span class="tops" aria-hidden="true">${series.clients.map(client => `<span>${CLIENTS[client]}: <b>${tops(client).toLowerCase()}</b></span>`).join("")}</span></caption><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Speed</th>`
           + series.clients.map(client => `<th role="columnheader" scope="col">${CLIENTS[client]}<small>${tops(client)}</small></th>`).join("")
           + `</tr></thead><tbody role="rowgroup">${SPEEDS.map((speed, index) => `<tr role="row"><th role="rowheader" scope="row"><span class="speed"><b>${speed}</b> blocks/s</span></th>`
             + series.clients.map(client => {
               const step = series.results[client].steps[index];
-              return `<td role="cell" data-label="${CLIENTS[client]}"><div class="step">${pill(step.status, step.status === "sustained" ? "Sustained" : "")}<span class="evidence"><span><b>${fixed(step.loaded, 1)}%</b> loaded</span><span><b>${fixed(step.wait, 0)}</b> ms</span></span>${step.reason ? `<small>${esc(step.reason)}</small>` : ""}</div></td>`;
+              return `<td role="cell" data-label="${CLIENTS[client]}"><div class="step">${pill(step.status, step.status === "sustained" ? "Sustained" : "")}<span class="evidence"><span><b>${percent(step.loaded)}%</b> loaded</span><span><b>${fixed(step.wait, 0)}</b> ms</span></span>${step.reason ? `<small>${esc(step.reason)}</small>` : ""}</div></td>`;
             }).join("") + "</tr>").join("")}</tbody></table>`
           + (view.index.sample ? "" : renderHistory(series, [["top", "Top speed", "Higher is better", "blocks/s", 0], ["columns", "Chunk columns shown", "Higher is better", "per second", 0]]));
       }).join("");
   }
 
+  /** The start of a file's SHA-256, with a key that copies all of it and reports in the given section. */
+  const digest = (run, place) => `<span class="digest"><span class="digest-name">SHA-256</span><code>${run.digest.slice(0, 10)}…</code><button type="button" class="box-key" id="${place}-digest-${run.id}" data-digest="${run.digest}" data-status="${place}-status" aria-label="Copy the SHA-256 of ${esc(run.id)}">Copy</button></span>`;
   const fileOf = (view, run) => `${view.files}/${run.id}`;
 
   /** Every recent publication from this PC, whatever its outcome, with what is needed to check it. */
@@ -450,12 +466,12 @@
       + `<td role="cell" class="status" data-label="Status">${pill(run.status)}</td>`
       + `<td role="cell" class="scenes" data-label="Scenes">${esc(run.scenes.slice(0, 2).map(id => SCENES[id][0]).join(", "))}${run.scenes.length > 2 ? ` and ${run.scenes.length - 2} more` : ""}<small>${PROFILES[run.profile][0]} · ${run.clients.map(client => CLIENTS[client]).join(", ")}</small></td>`
       + `<td role="cell" class="commit" data-label="Commit">${commitLink(run.commit)}</td><td role="cell" class="driver" data-label="GPU driver"><span class="fact">${esc(run.driver)}</span></td>`
-      + `<td role="cell" class="hash" data-label="SHA-256"><span class="digest"><code>${run.digest.slice(0, 10)}…</code><button type="button" class="box-key" id="digest-${run.id}" data-digest="${run.digest}" aria-label="Copy the SHA-256 of ${esc(run.id)}">Copy</button></span></td>`
+      + `<td role="cell" class="hash" data-label="SHA-256">${digest(run, "runs")}</td>`
       + `<td role="cell" class="file" data-label="File"><a href="${esc(fileOf(view, run))}">Run file<span class="visually-hidden"> ${esc(run.id)}</span></a></td></tr>`;
     const table = (part, label) => `<table class="rows runs" role="table" aria-label="${label}"><thead role="rowgroup"><tr role="row">${heads([["Recorded"], ["Status"], ["Scenes"], ["Commit"], ["GPU driver"], ["SHA-256"], ["File"]])}</tr></thead><tbody role="rowgroup">${part.map(row).join("")}</tbody></table>`;
     return `<h2 id="runs-title">Recent runs</h2><p class="intro">Everything recently published from this PC, including withheld and failed runs. Each file is JSON with every frame time, and you can check your copy against its SHA-256.</p>`
       + table(runs.slice(0, recent), "Recent runs") + (runs.length > recent ? `<details class="more"><summary>${count(runs.length - recent, "older run")}</summary>${table(runs.slice(recent), "Older runs")}</details>` : "")
-      + '<p class="copy-status" id="digest-status" role="status"></p>';
+      + '<p class="copy-status" id="runs-status" role="status"></p>';
   }
 
   /** How the chosen scene was measured. A fact that was not recorded says so. */
@@ -474,7 +490,9 @@
     const source = sample
       ? `No game ran for the sample, so it has no driver, build or date. It comes from ${external(`${REPOSITORY}/blob/${SAMPLE_COMMIT}/examples/windows-rx570.synthetic.html`, "the example report")} in the benchmark’s repository.`
       : `The newest verified run of ${esc(series.name)}. Every client ran on the same PC with these settings, and an outside tool timed the frames.`;
-    return `<h2 id="setup-title">Test setup</h2><p class="intro">${source}</p><dl class="facts">${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
+    // Recent runs stop at 100, so an older result needs its own way to its file.
+    const proof = run ? `<div class="proof"><a href="${esc(fileOf(view, run))}">Run file<span class="visually-hidden"> ${esc(run.id)}</span></a>${digest(run, "setup")}</div><p class="copy-status" id="setup-status" role="status"></p>` : "";
+    return `<h2 id="setup-title">Test setup</h2><p class="intro">${source}</p>${proof}<dl class="facts">${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
   }
 
   /** The commands that install the tool and plan exactly what is on screen, with the same clients. */
@@ -490,8 +508,9 @@
     const view = {...select(index, wanted), files, recent, answer};
     const parts = {filters: renderFilters(view), headline: renderHeadline(view), scenes: renderScenes(view), trend: renderTrend(view), flights: renderFlights(view),
       runs: renderRuns(view), setup: renderSetup(view)};
-    const jumps = [["headline", "Summary"], ["scenes", "Scenes"], ["flights", "Flight"], ["runs", "Runs"], ["setup", "Setup"]].filter(([name]) => parts[name]);
-    return {view, ...parts, jump: jumps.length < 2 ? "" : jumps.map(([name, label]) => `<a href="#benchmark-${name}">${label}</a>`).join(""), command: esc(command(view))};
+    const charted = view.scene && view.scene.history.length > 1;
+    const jumps = [["headline", "Summary"], ["scenes", "Scenes"], ["trend", "Over time"], ["flights", "Flight"], ["runs", "Runs"], ["setup", "Setup"]].filter(([name]) => parts[name] && (name !== "trend" || charted));
+    return {view, ...parts, jump: jumps.length < 2 ? "" : jumps.map(([name, label]) => `<a href="#${name === "trend" ? "trends" : `benchmark-${name}`}">${label}</a>`).join(""), command: esc(command(view))};
   }
 
   const api = {CLIENTS, SCENES, STATUS, SUITE, PROFILES, readIndex, listRigs, select, render, command};
@@ -504,12 +523,13 @@
   const url = window.CINNABAR_DOWNLOADS && window.CINNABAR_DOWNLOADS.benchmarks_url;
   const query = new URLSearchParams(location.search);
   let wanted = Object.fromEntries(["rig", "resolution", "distance", "scene"].map(key => [key, query.get(key)]));
-  const phone = window.matchMedia ? window.matchMedia("(max-width: 560px)") : {matches: false, addEventListener() {}};
-  let live = null, answer = "waiting", busy = false, status = "";
+  const phone = window.matchMedia ? window.matchMedia("(max-width: 600px)") : {matches: false, addEventListener() {}};
+  let live = null, answer = "waiting", busy = false, asking = false, tried = null;
 
   /** Renders an index without touching the page, so a result that cannot be shown never replaces one that can. */
   const prepare = (index, state) => render(index, wanted, {files: url + "/runs", recent: phone.matches ? 3 : 5, answer: state});
   const painted = {};
+  let shown = null;
   /** Puts prepared parts on the page and gives focus back to the control that asked for them. */
   function paint(parts) {
     const focused = document.activeElement && document.activeElement.id;
@@ -523,7 +543,8 @@
     element("benchmark-command").innerHTML = parts.command;
     copied(null);
     if (focused && element(focused) && document.activeElement !== element(focused)) element(focused).focus({preventScroll: true});
-    return parts.view;
+    shown = parts.view;
+    return shown;
   }
   const draw = () => paint(prepare(live || sample, answer));
   const reveal = () => { delete document.documentElement.dataset.choosing; };
@@ -539,23 +560,35 @@
     wanted = {...wanted, ...change};
     const view = draw();
     address(view);
+    report(view);
     element("benchmark-announcement").textContent = !view.scene ? element("headline-title").textContent
       : `${view.scene.name}. ` + view.scene.clients.map(client => `${CLIENTS[client]} ${fixed(view.scene.results[client].fps, 1)} FPS`).join(", ");
   }
-  /** Says where the numbers come from and how fresh they are. */
-  function report(state, message) {
-    status = message;
-    element("benchmark-notice").dataset.state = state;
-    element("benchmark-freshness").innerHTML = message;
-    element("benchmark-badge").hidden = Boolean(live);
+  /** Says where the numbers on screen come from and how fresh they are. Without numbers it does not mention the sample. */
+  function report(view) {
+    const numbers = Boolean(view.rig.hardware), waiting = "choosing" in document.documentElement.dataset, part = text => `<span>${text}</span>`, sampled = "Showing made-up sample data.";
+    const cross = `<svg viewBox="0 0 10 10" aria-hidden="true"><path d="${MARKS.failed}"/></svg>`, failed = tried && tried.failed, parts = [];
+    if (failed && live) parts.push(`<b>${cross}Refresh failed ${stamp(tried.at)}.</b>`, part(`Still showing results updated ${stamp(live.updated)}.`));
+    else if (live) {
+      parts.push(`<b>Updated ${stamp(live.updated)}.</b>`, part(`${count(live.runs.length, "recent run")} across ${count(live.rigs.length, "PC")}, ${live.runs.filter(run => run.status === "verified").length} verified.`));
+      if (live.skipped) parts.push(part(`${count(live.skipped, "entry", "entries")} could not be read.`));
+    } else if (failed) parts.push(`<b>${cross}Live results did not load.</b>`, ...(numbers ? [part(sampled)] : []), part(`Last tried ${stamp(tried.at)}.`));
+    else if (tried) parts.push(part(numbers ? "No live runs yet — showing made-up sample data." : "No live runs yet."), part(`Checked ${stamp(tried.at)}.`));
+    else if (numbers && !waiting) parts.push(part(sampled));
+    // What is already known stays on screen while the page asks again.
+    if (asking || !parts.length) parts.push(part("Checking for live results…"));
+    element("benchmark-notice").dataset.state = failed ? "failed" : live ? "live" : tried ? "empty" : "sample";
+    element("benchmark-freshness").innerHTML = parts.join(" ");
+    element("benchmark-badge").hidden = Boolean(live) || !numbers || waiting;
   }
   async function load() {
     if (busy || !url) return;
     busy = true;
-    const button = element("benchmark-refresh"), now = () => stamp(new Date().toISOString());
+    const button = element("benchmark-refresh");
     button.setAttribute("aria-busy", "true");
-    // What is already known stays on screen while the page asks again. A quick answer never flashes this line.
-    const slow = setTimeout(() => { element("benchmark-freshness").innerHTML = `${status || "<span>Showing made-up sample data.</span>"} <span>Checking for live results…</span>`; }, 300);
+    // A quick answer never flashes this line.
+    const slow = setTimeout(() => { asking = true; report(shown); }, 300);
+    let failed = false;
     try {
       // The API answers 304 when nothing changed since the browser's own copy.
       const response = await fetch(url, {cache: "no-cache", credentials: "omit", signal: AbortSignal.timeout(5000)});
@@ -566,31 +599,28 @@
       answer = "ready";
       paint(parts);
       if (live && location.search) address(parts.view);
-      const verified = index.runs.filter(run => run.status === "verified").length;
-      report(live ? "live" : "empty", live ? `<b>Updated ${index.updated ? stamp(index.updated) : now()}.</b> <span>${count(index.runs.length, "recent run")} across ${count(index.rigs.length, "PC")}, ${verified} verified.</span>`
-        + (index.skipped ? ` <span>${count(index.skipped, "entry", "entries")} could not be read.</span>` : "") : `<span>No live runs yet — showing made-up sample data.</span> <span>Checked ${now()}.</span>`);
-      button.textContent = "Refresh";
     } catch (_) {
-      const cross = `<svg viewBox="0 0 10 10" aria-hidden="true"><path d="${MARKS.failed}"/></svg>`;
+      failed = true;
       if (!live) { answer = "failed"; draw(); }
-      report("failed", live ? `<b>${cross}Refresh failed ${now()}.</b> <span>Still showing results${live.updated ? ` updated ${stamp(live.updated)}` : ""}.</span>`
-        : `<b>${cross}Live results did not load.</b> <span>Showing made-up sample data.</span> <span>Last tried ${now()}.</span>`);
-      button.textContent = "Try again";
-    } finally {
-      clearTimeout(slow);
-      busy = false;
-      button.removeAttribute("aria-busy");
-      button.hidden = false;
-      reveal();
     }
+    clearTimeout(slow);
+    busy = asking = false;
+    tried = {at: new Date().toISOString(), failed};
+    reveal();
+    report(shown);
+    button.textContent = failed ? "Try again" : "Refresh";
+    button.removeAttribute("aria-busy");
+    button.hidden = false;
   }
   /** Marks one copy button as done and puts every other back. */
   function copied(button) {
     for (const other of document.querySelectorAll("[data-digest], #copy-command")) other.textContent = other === button ? "Copied" : "Copy";
-    if (!button) for (const id of ["copy-status", "digest-status"]) if (element(id)) element(id).textContent = "";
+    if (!button) for (const id of ["copy-status", "runs-status", "setup-status"]) if (element(id)) element(id).textContent = "";
   }
   /** Copies text and says so on the button and to screen readers. When copying is blocked, `fallback` explains what to do instead. */
   async function copy(button, text, id, done, fallback) {
+    // An earlier "Copied" no longer describes the clipboard once another copy is tried.
+    copied(null);
     try {
       await navigator.clipboard.writeText(text);
       copied(button);
@@ -609,7 +639,7 @@
       choose({scene});
       element("benchmark-headline").scrollIntoView({block: "start"});
       element("headline-title").focus({preventScroll: true});
-    } else if (digest) copy(button, digest, "digest-status", "SHA-256 copied.", () => `Copying is blocked here. The SHA-256 is ${digest}.`);
+    } else if (digest) copy(button, digest, button.dataset.status, "SHA-256 copied.", () => `Copying is blocked here. The SHA-256 is ${digest}.`);
     else if (button.id === "benchmark-refresh" || button.id === "benchmark-retry") load();
     else if (button.id === "copy-command") {
       copy(button, element("benchmark-command").textContent, "copy-status", "Commands copied.", () => {
@@ -620,7 +650,12 @@
   });
   phone.addEventListener("change", draw);
   document.addEventListener("change", event => { if (event.target.id === "scene-choice") choose({scene: event.target.value}); });
-  // A link to a PC the sample does not have waits for the answer instead of showing somebody else's numbers.
-  if (location.search && (draw().rig.key === wanted.rig || !wanted.rig)) reveal();
+  shown = select(sample, wanted);
+  if (location.search) {
+    draw();
+    // A link to a PC the sample does not have waits for the answer instead of showing somebody else's numbers.
+    if (!wanted.rig || shown.rig.key === wanted.rig) reveal();
+  }
+  report(shown);
   load();
 })();

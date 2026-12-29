@@ -70,7 +70,7 @@ test('the page is complete before any script or request runs', () => {
   const {document} = parseHTML(built);
   assert.doesNotMatch(built, /@@/);
   assert.equal(document.querySelector('#benchmark-badge').textContent, 'Sample data');
-  assert.equal(words(document.querySelector('#benchmark-freshness')), 'Showing made-up sample data.');
+  assert.equal(words(document.querySelector('#benchmark-freshness .known')), 'Showing made-up sample data.');
   assert.equal(document.querySelectorAll('.scores tbody tr').length, 3);
   assert.equal(document.querySelector('.scores [data-client="cinnabar"] .cell-fps b').textContent, '123.5');
   assert.equal(document.querySelectorAll('#benchmark-scenes .rows tbody tr').length, 5);
@@ -175,6 +175,17 @@ test('the headline flight fits the chosen distance and covers the clients beside
   }));
   assert.equal(note(show(mixed)), 'At 64 chunks');
   assert.match(words(parse(show(mixed).headline).querySelector('[data-client="retail"] .cell-flight')), /32 ?blocks/);
+  // The two-client scene at 1440p takes the flight of just those two, even though the three-client one covers it.
+  const exact = index(value => flight(value, (_, series) => {
+    const pair = structuredClone(series); pair.clients = ['cinnabar', 'perlin']; pair.latest.flights = pair.latest.flights.filter(entry => entry.client !== 'retail'); pair.scene = 'fly_64';
+    for (const entry of [series, pair]) entry.profile = 'competitive-1440p-v1';
+    value.rigs[0].series.push(pair);
+  }));
+  assert.equal(note(show(exact, {resolution: '1440p'})), 'At 64 chunks');
+  // A flight of other clients still counts when it is all there is, and says so.
+  const only = clients => index(value => flight(value, (flights, series) => { series.clients = clients; series.latest.flights = flights.filter(entry => clients.includes(entry.client)); }));
+  assert.equal(note(show(only(['cinnabar', 'perlin']))), 'At 96 chunks, from a run without Retail Bedrock');
+  assert.equal(note(show(index(value => flight(value, (_, series) => { series.profile = 'competitive-1440p-v1'; })), {resolution: '1440p'})), 'At 96 chunks, from a run that also had Retail Bedrock');
 });
 
 test('each flight speed says everything that failed, and a slow server proves nothing', () => {
@@ -185,6 +196,9 @@ test('each flight speed says everything that failed, and a slow server proves no
   assert.deepEqual(step({min_complete_bp: 9960, p99_visible_ms: 1300}), ['failed', 'Needs ≤1,000 ms.']);
   assert.deepEqual(step({min_complete_bp: 9960, p99_visible_ms: 600}), ['inconclusive', 'A slower speed did not pass.']);
   assert.deepEqual(step({min_complete_bp: 9200, p99_visible_ms: 1300, server_limited: true}), ['inconclusive', 'The server was too slow to tell.']);
+  // A share that just misses never reads as one that passes.
+  const loaded = bp => words(parse(show(index(value => flight(value, flights => Object.assign(flights[0].steps[1], {sustainable: false, min_complete_bp: bp})))).flights).querySelector('.ladder tbody tr:nth-child(2) .evidence b'));
+  assert.deepEqual([9899, 9896, 9900, 9890, 9240, 9996, 10000].map(loaded), ['98.99%', '98.96%', '99.00%', '98.9%', '92.4%', '99.96%', '100.0%']);
   const none = show(index(value => flight(value, flights => { flights[0].max_sustainable_bps = null; })));
   assert.match(words(parse(none.headline).querySelector('[data-client="cinnabar"] .cell-flight')), /^None passed$/);
   assert.match(words(parse(none.flights).querySelector('thead')), /Cinnabar ?None passed/);
@@ -244,15 +258,74 @@ test('a failed request never says a PC has no runs, and offers another try there
   const page = await open({reply: status(503), search: '?rig=placeholder:macos'});
   assert.match(page.text('benchmark-headline'), /^Mac results unavailable.*Try again$/);
   assert.match(page.text('benchmark-filters'), /Mac mini ?Unavailable/);
+  assert.match(page.text('benchmark-freshness'), /^Live results did not load\. ?Last tried/);
   page.reply = json(EMPTY);
   await page.click('#benchmark-retry');
   assert.match(page.text('benchmark-headline'), /^No Mac mini runs yet/);
+});
+
+test('the notice mentions the sample only while its numbers are on screen', async () => {
+  const page = await open({reply: json(EMPTY), search: '?rig=placeholder:macos'}), badge = page.document.getElementById('benchmark-badge');
+  assert.match(page.text('benchmark-freshness'), /^No live runs yet\. ?Checked/);
+  assert.equal(badge.hidden, true);
+  await page.click('[data-rig="sample"]');
+  assert.match(page.text('benchmark-freshness'), /^No live runs yet — showing made-up sample data\. ?Checked/);
+  assert.equal(badge.hidden, false);
+  await page.click('[data-rig="placeholder:macos"]');
+  assert.doesNotMatch(page.text('benchmark-freshness'), /sample/);
+});
+
+test('live results without a publication time are refused, and never dated now', async () => {
+  for (const change of [value => { value.updatedAt = null; }, value => { delete value.updatedAt; }, value => { value.updatedAt = null; value.runs = []; }, value => { value.updatedAt = null; value.rigs = []; }]) {
+    assert.throws(() => benchmarks.readIndex(index(change)), TypeError);
+    const page = await open({reply: json(index())});
+    page.reply = json(index(change));
+    await page.click('#benchmark-refresh');
+    assert.match(page.text('benchmark-freshness'), /^Refresh failed .+Still showing results updated 20 Dec 2026, 15:00 UTC\.$/);
+    assert.match(page.text('benchmark-headline'), /107\.8/);
+  }
+  assert.equal(benchmarks.readIndex(EMPTY).updated, null);
+});
+
+test('a missing comparison is called unavailable, not blamed on Cinnabar', () => {
+  const drop = keep => show(index(value => { const [series] = value.rigs[0].series; series.latest.pairs = series.latest.pairs.filter(keep); }));
+  const none = drop(() => false), some = drop(pair => ![pair.left, pair.right].includes('perlin'));
+  assert.equal(words(parse(none.headline).querySelector('.verdict')), 'Comparison data unavailable for Retail Bedrock and Perlin.');
+  assert.equal(words(parse(some.headline).querySelector('.verdict')), 'Cinnabar is 1.50× as fast as Retail Bedrock. Comparison data unavailable for Perlin.');
+  assert.match(words(parse(some.scenes).querySelector('.compare:not(th)')), /1\.50× ?vs Retail Bedrock ?Faster ?-- ?vs Perlin ?Unavailable/);
+  assert.match(none.headline, /107\.8/);
+});
+
+test('a result keeps its file and digest after its run leaves the recent list', async () => {
+  let copied;
+  const page = await open({reply: json(index(value => { value.runs = []; })), clipboard: async text => { copied = text; }}), {latest} = index().rigs[0].series[0];
+  assert.equal(page.document.getElementById('benchmark-runs').hidden, true);
+  assert.equal(page.document.querySelector('.proof a').getAttribute('href'), 'https://api.invalid/v1/benchmarks/runs/' + latest.runId);
+  await page.click('#setup-digest-' + latest.runId);
+  assert.deepEqual([copied, page.text('setup-status')], [latest.sha256, 'SHA-256 copied.']);
+  assert.equal(parseHTML(built).document.querySelector('.proof'), null);
+});
+
+test('a failed copy takes back an earlier "Copied"', async () => {
+  let allowed = true;
+  const page = await open({reply: json(index()), clipboard: async () => { if (!allowed) throw new Error('denied'); }});
+  for (const [first, second, status] of [['copy-command', 'runs-digest-fixture-08', 'runs-status'], ['runs-digest-fixture-08', 'copy-command', 'copy-status'], ['copy-command', 'copy-command', 'copy-status']]) {
+    allowed = true;
+    await page.click('#' + first);
+    assert.equal(page.text(first), 'Copied');
+    allowed = false;
+    await page.click('#' + second);
+    assert.deepEqual([page.text(first), page.text(second)], ['Copy', 'Copy']);
+    assert.match(page.text(status), /Copying is blocked here/);
+  }
 });
 
 test('a shared link never shows another PC first, and the sample is never part of an address', async () => {
   let answer;
   const page = await open({reply: () => new Promise(resolve => { answer = () => resolve({ok: true, status: 200, json: async () => index()}); }), search: '?rig=rig-b', choosing: true});
   assert.equal(page.document.documentElement.dataset.choosing, '');
+  // Nothing from the sample is on screen, so nothing says it is.
+  assert.deepEqual([page.text('benchmark-freshness'), page.document.getElementById('benchmark-badge').hidden], ['Checking for live results…', true]);
   answer();
   await settle();
   assert.equal(page.document.documentElement.dataset.choosing, undefined);
@@ -265,10 +338,10 @@ test('a shared link never shows another PC first, and the sample is never part o
 });
 
 test('section links lead only to sections that are shown', async () => {
-  for (const [reply, search, names] of [[json(index()), '', 'Summary Scenes Flight Runs Setup'], [json(EMPTY), '', 'Summary Scenes Flight Setup'], [json(index()), '?rig=rig-b', 'Summary Scenes Runs'], [json(EMPTY), '?rig=placeholder:macos', '']]) {
+  for (const [reply, search, names] of [[json(index()), '', 'Summary Scenes Over time Flight Runs Setup'], [json(index()), '?resolution=1440p', 'Summary Scenes Runs Setup'], [json(EMPTY), '', 'Summary Scenes Flight Setup'], [json(index()), '?rig=rig-b', 'Summary Scenes Runs'], [json(EMPTY), '?rig=placeholder:macos', '']]) {
     const page = await open({reply, search}), links = [...page.document.querySelectorAll('.jump a')];
     assert.equal(links.map(words).join(' '), names);
-    for (const link of links) assert.equal(page.document.querySelector(link.getAttribute('href')).hidden, false);
+    for (const link of links) assert.equal(page.document.querySelector(link.getAttribute('href')).closest('section').hidden, false);
   }
 });
 
@@ -281,15 +354,15 @@ test('recent runs carry what a reader needs to check them', async () => {
   assert.match(show(index(), {}, {recent: 3}).runs, /5 older runs/);
   assert.match(words(rows[0]), /^20 Dec 2026 ?14:05 UTC.*Verified.*Valley view, Cave to daylight and 3 more.*1080p · Cinnabar, Retail Bedrock, Perlin.*6666666666.*24\.1\.1/);
   assert.equal(rows[0].querySelector('.file a').getAttribute('href'), 'https://api.invalid/v1/benchmarks/runs/fixture-08');
-  await page.click('#digest-fixture-08');
+  await page.click('#runs-digest-fixture-08');
   assert.equal(copied, newest.sha256);
-  assert.equal(page.text('digest-status'), 'SHA-256 copied.');
-  assert.equal(page.text('digest-fixture-08'), 'Copied');
-  await page.click('#digest-fixture-07');
-  assert.deepEqual([page.text('digest-fixture-08'), page.text('digest-fixture-07')], ['Copy', 'Copied']);
+  assert.equal(page.text('runs-status'), 'SHA-256 copied.');
+  assert.equal(page.text('runs-digest-fixture-08'), 'Copied');
+  await page.click('#runs-digest-fixture-07');
+  assert.deepEqual([page.text('runs-digest-fixture-08'), page.text('runs-digest-fixture-07')], ['Copy', 'Copied']);
   const blocked = await open({reply: json(index()), clipboard: async () => { throw new Error('denied'); }});
-  await blocked.click('#digest-fixture-08');
-  assert.match(blocked.text('digest-status'), new RegExp(newest.sha256));
+  await blocked.click('#runs-digest-fixture-08');
+  assert.match(blocked.text('runs-status'), new RegExp(newest.sha256));
 });
 
 test('the empty index says there are no live runs and keeps the labelled sample', async () => {
@@ -360,7 +433,7 @@ test('nothing in an index or an address can add markup, links or commands', () =
 });
 
 test('names every PC, puts verified ones first and keeps unmeasured ones listed', () => {
-  const list = value => benchmarks.listRigs(benchmarks.readIndex(value)).map(rig => [rig.key, rig.name, rig.detail]);
+  const list = value => benchmarks.listRigs(benchmarks.readIndex(value)).map(rig => [rig.key, rig.name, rig.detail]), tags = value => benchmarks.listRigs(benchmarks.readIndex(value)).map(rig => rig.tag || '');
   assert.deepEqual(list(index()), [['rig-a', 'Radeon RX 570', 'Windows'], ['rig-b', 'Other GPU', 'Windows'], ['placeholder:macos', 'Mac mini', 'macOS']]);
   // A publisher may call a Windows PC "macos", and it stays its own choice.
   const renamed = index(value => { for (const entry of [...value.rigs, ...value.runs]) if (entry.rigId === 'rig-a') entry.rigId = 'macos'; });
@@ -371,7 +444,13 @@ test('names every PC, puts verified ones first and keeps unmeasured ones listed'
   // The API groups by hardware as well as ID, so one ID can name two PCs.
   const upgraded = list(index(value => { const copy = structuredClone(value.rigs[0]); copy.hardware.ram_gib = 64; value.rigs.push(copy); }));
   assert.equal(new Set(upgraded.map(([key]) => key)).size, upgraded.length);
-  assert.equal(new Set(upgraded.map(([, name, detail]) => name + detail)).size, upgraded.length);
+  assert.deepEqual(tags(index()), ['', '', '']);
+  const twins = index(value => { for (const run of value.runs) if (run.rigId === 'rig-b') run.hardware = value.rigs[0].hardware; });
+  assert.deepEqual(tags(twins), ['rig-a', 'rig-b', '']);
+  // Phones hide the system, so the name that tells two PCs apart sits outside it.
+  assert.match(words(parse(show(twins).filters).querySelector('[data-rig="rig-b"] .tag')), /^rig-b$/);
+  assert.deepEqual(tags(index(value => { const copy = structuredClone(value.rigs[0]); copy.hardware.ram_gib = 64; value.rigs.push(copy); })).slice(0, 2),
+    ['rig-a, Windows, Ryzen 5 3600, 32 GiB, 144 Hz', 'rig-a, Windows, Ryzen 5 3600, 64 GiB, 144 Hz']);
 });
 
 test('choices update the comparison, the command and a shareable address', async () => {

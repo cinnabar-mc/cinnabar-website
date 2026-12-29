@@ -177,15 +177,17 @@ unchanged index costs a 304.
 - `updatedAt` is the "Updated" time. An index with no runs or rigs reads "No live runs yet" and keeps the sample. Any failed
   request says so beside the results and offers a retry.
 - A new answer is read and rendered in full before it replaces anything, so a bad one leaves the last results and their time
-  in place. An entry with a missing, unknown or impossible value is counted as unreadable instead of shown.
+  in place. An entry with a missing, unknown or impossible value is counted as unreadable instead of shown, and an index that
+  has results but no `updatedAt` is refused, because the page could not say how fresh they are.
 - History is sorted by capture time and then run ID, the reverse of the API's order, so its last point is always `latest`.
-- The headline's flight comes from the chosen render distance and covers as many of the scene's clients as it can.
+- The headline's flight comes from the chosen render distance. It has the scene's exact clients if it can, and says so when it does not.
+- Test setup links the chosen result's own file and SHA-256, which outlast the 100 recent runs.
 - The Radeon RX 570 and Mac mini stay listed until somebody measures them, under keys such as `placeholder:macos` that no
   published rig ID can match.
 - The index leaves out what the API fixes for every verified run: field of view, MSAA, VSync, frame cap, and the Minecraft
   and server versions. `PROFILES`, `SUITE` and `renderSetup` in `benchmarks.js` hold those. Update them, and `SCENES`, with the suite.
 - The chosen PC, resolution, render distance and scene are kept in the address. A link to a PC the sample does not have shows
-  nothing until the API answers.
+  nothing but "Checking for live results…" until the API answers.
 
 `tests/fixtures/benchmarks-index.synthetic.json` is the index that the API's own validator and store produced from ten
 fictional runs at cinnabar-api `e13f6b2`. Its numbers are only for tests.

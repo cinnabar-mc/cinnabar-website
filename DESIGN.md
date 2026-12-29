@@ -529,11 +529,11 @@ An Operate surface with no scene, effects or logotype. One Cabinet Frame holds t
 - **Numbers** are Archivo with tabular figures, 40px 800 for average FPS and 24px 700 for the rest. They are never Silkscreen, whose 4 reads as a 9 at these sizes.
 - **Bars** start at zero and share one scale per column. Cinnabar is Red Line and every other client is Quiet, always beside its name and value.
 - **Status pills** are a 28px outlined box with a 10px pixel mark and a word in pixel caps. Each status has its own mark, so none depends on colour. Failed also takes a Red Line edge, as does the notice when live results do not load.
-- **Charts** are small multiples on a zero baseline with 1px solid gridlines, the middle one labelled. Marks shrink from a hollow Soft square (Retail Bedrock, dashed line) to a Quiet diamond (Perlin) to a Red Line square (Cinnabar, drawn last), so equal values nest. The newest values sit beside the names, and the same numbers are in a table below.
+- **Charts** are small multiples on a zero baseline with 1px solid gridlines, the middle one labelled. The marks are a hollow Soft square (Retail Bedrock, dashed line), a hollow Quiet diamond (Perlin) and a smaller solid Red Line square (Cinnabar, drawn last), each with a dark outline, so equal values nest and near ones stay apart. The newest values sit beside the names, and the same numbers are in a table below.
 - **Filters and the scene field** are Box Control frames, 56px tall and 48px on phones, with an edge of at least 3:1. Every key keeps room for the menu cursor, so choosing one never changes its size.
 - **Times** are written one way everywhere: `20 Dec 2026, 14:05 UTC`.
 - **Section links** stick under the header, and jumps and focus stop below both.
-- **Below 1100px** each table row becomes a block with the column's name and direction beside every value. On a 390×844 phone the first FPS figure and its bar are on the first screen.
+- **Up to 1280px** each table row becomes a block with the column's name and direction beside every value. The phone layout starts at 600px. On a 390×844 phone the first FPS figure and its bar are on the first screen.
 - **Tokens:** colours and spaces come from `site-header.css` (`--space-*`, `--target`). Targets here and in the shared header are 48px.
 
 ### Not-Found Page

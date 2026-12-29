@@ -12,7 +12,8 @@ const recorded = fs.readFileSync(path.join(__dirname, 'fixtures/benchmarks-index
 const live = change => { const value = JSON.parse(recorded); if (change) change(value); return value; };
 const EMPTY = {updatedAt: null, runs: [], rigs: []};
 const PHONE = {width: 390, height: 844}, DESKTOP = {width: 1440, height: 900};
-const SIZES = [{width: 320, height: 700}, PHONE, {width: 768, height: 1024}, {width: 1024, height: 768}, DESKTOP];
+// Both sides of every breakpoint, and the widths between them.
+const WIDTHS = [320, 360, 390, 600, 601, 768, 900, 901, 1024, 1101, 1152, 1200, 1240, 1280, 1281, 1320, 1440];
 const TYPES = {'.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp'};
 /** The longest driver, PC and run names the API accepts, on two PCs that need their names shown. */
 const long = live(value => {
@@ -25,6 +26,7 @@ const STATES = {
   empty: {body: EMPTY}, failed: {}, live: {body: live()}, long: {body: long}, longOther: {body: long, search: `?rig=${'B'.repeat(64)}`},
   withheldPc: {body: live(), search: '?rig=rig-b'}, highResolution: {body: live(), search: '?resolution=1440p'}, simplified: {body: live(), search: '?scene=vista_96_lod'},
   near: {body: live(), search: '?distance=12'}, join: {body: live(), search: '?scene=cold_join'}, sampleSimplified: {body: EMPTY, search: '?distance=96'},
+  sameGpu: {body: live(value => { for (const run of value.runs) if (run.rigId === 'rig-b') run.hardware = value.rigs[0].hardware; })},
   mac: {body: EMPTY, search: '?rig=placeholder:macos'}, macFailed: {search: '?rig=placeholder:macos'},
   otherPc: {body: live(value => { value.runs = []; value.rigs[0].hardware = {os: 'linux', cpu: 'other', gpu: 'other', ram_gib: 16, refresh_hz: 60}; })},
 };
@@ -41,6 +43,8 @@ test.before(async () => {
   origin = `http://127.0.0.1:${server.address().port}`;
   const chrome = process.env.CHROME_BIN || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome');
   if (fs.existsSync(chrome)) browser = await chromium.launch({executablePath: chrome});
+  // CI has a browser, so there a missing one is a failure and not a reason to skip.
+  else if (process.env.CI) throw new Error('Chrome is missing: ' + chrome);
   else unavailable = 'Chrome unavailable for browser checks';
 });
 test.after(async () => { if (browser) await browser.close(); server.close(); });
@@ -65,7 +69,7 @@ async function open(t, {body, search = '', delay = 0}, viewport) {
 /** Collects everything wrong with the page as it stands. */
 async function problems(page) {
   await page.evaluate(() => { for (const drawer of document.querySelectorAll('details')) drawer.open = true; });
-  await page.addScriptTag({content: axe});
+  if (!await page.evaluate(() => 'axe' in window)) await page.addScriptTag({content: axe});
   return page.evaluate(async () => {
     const seen = node => { const {width, height} = node.getBoundingClientRect(); return width > 0 && height > 0 && !node.closest('.skip-to-content, .visually-hidden'); };
     const name = node => (node.id || node.className || node.tagName) + ': ' + node.textContent.trim().slice(0, 40), all = selector => [...document.querySelectorAll(selector)].filter(seen);
@@ -79,27 +83,38 @@ async function problems(page) {
     const edge = document.documentElement.clientWidth, strips = node => node.closest('.keys, thead');
     const outside = all('body *').filter(node => !strips(node) && node.getBoundingClientRect().right > edge + .5).map(name);
     const clipped = all('tbody th, tbody td, .value, .pill, button, dd, .badge').filter(node => node.scrollWidth > node.clientWidth + 1).map(name);
-    const boxes = all('.scores tbody :is(th, td), .rows tbody :is(th, td), .keys button, .facts dt, .pill, .value, .notice p, .notice button, .chart figcaption, .chart li, .plot .scale, .plot .date, .headline h2, .verdict, .jump a');
+    const boxes = all('.scores tbody :is(th, td), .rows tbody :is(th, td), .rows tbody :is(a, button), .digest > *, .lead-line > *, .evidence > *, .rows tbody small, .keys button, .facts dt, .proof > *, .pill, .value > *, .word, .notice p, .notice button, .chart figcaption, .chart li, .plot .scale, .plot .date, .headline h2, .verdict, caption > *, .jump a');
     const overlap = [];
     boxes.forEach((first, at) => { for (const second of boxes.slice(at + 1)) {
       if (first.contains(second) || second.contains(first)) continue;
       const a = first.getBoundingClientRect(), b = second.getBoundingClientRect();
       if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlap.push(name(first) + ' / ' + name(second));
     } });
-    const found = {axe: report.violations.map(entry => entry.id + ': ' + entry.nodes[0].target), unsure: report.incomplete.filter(entry => entry.id === 'color-contrast').flatMap(entry => entry.nodes.map(node => String(node.target))),
+    // A point just inside each edge of a control has to reach that control.
+    const blocked = all('main :is(a, button, select, summary)').filter(node => getComputedStyle(node).display !== 'inline').filter(node => {
+      node.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+      const {left, right, top, bottom} = node.getBoundingClientRect(), middle = (top + bottom) / 2;
+      return [[left + 2, middle], [(left + right) / 2, middle], [right - 2, middle], [(left + right) / 2, top + 2], [(left + right) / 2, bottom - 2]].some(([x, y]) => { const hit = document.elementFromPoint(x, y); return !hit || !(node.contains(hit) || hit.contains(node) && hit.matches('label')); });
+    }).map(name);
+    scrollTo(0, 0);
+    const found = {blocked, axe: report.violations.map(entry => entry.id + ': ' + entry.nodes[0].target), unsure: report.incomplete.filter(entry => entry.id === 'color-contrast').flatMap(entry => entry.nodes.map(node => String(node.target))),
       small, inline, digits, outside, clipped, overlap, overflow: document.documentElement.scrollWidth > edge ? ['page'] : []};
     return Object.fromEntries(Object.entries(found).filter(([, list]) => list.length));
   });
 }
 
 test('every state is accessible, fits and keeps 48px targets at every width', {timeout: 120000}, async t => {
-  const jobs = Object.entries(STATES).flatMap(([name, state]) => SIZES.map(size => [name, state, size])), wrong = {};
-  await Promise.all(Array.from({length: 5}, async () => {
+  const jobs = Object.entries(STATES), wrong = {};
+  await Promise.all(Array.from({length: 6}, async () => {
     for (let job; (job = jobs.shift());) {
-      const [name, state, size] = job, page = await open(t, state, size);
+      const [name, state] = job, page = await open(t, state, DESKTOP);
       if (!page) return;
-      const found = {...await problems(page), ...(page.errors.length ? {errors: page.errors} : {})};
-      if (Object.keys(found).length) wrong[`${name} ${size.width}`] = found;
+      for (const width of WIDTHS) {
+        await page.setViewportSize({width, height: width < 600 ? 844 : 900});
+        const found = await problems(page);
+        if (Object.keys(found).length) wrong[`${name} ${width}`] = found;
+      }
+      assert.deepEqual(page.errors, [], name);
       await page.done();
     }
   }));
@@ -134,6 +149,25 @@ test('a shared link shows its whole result the moment it is ready', async t => {
     assert.deepEqual(await page.evaluate(() => window.covered), [], `${name} ${size.width}`);
     await context.close();
   }
+});
+
+test('a shared link waits under one line, without a word about the sample', async t => {
+  if (unavailable) return t.skip(unavailable);
+  const context = await browser.newContext({viewport: PHONE}), page = await context.newPage();
+  await page.route(url => url.origin !== origin, () => {});
+  await page.goto(`${origin}/benchmarks/?rig=rig-b`);
+  await page.waitForTimeout(500);
+  assert.equal((await page.locator('.notice > div').innerText()).trim(), 'Checking for live results…');
+  assert.equal(await page.locator('.headline').isVisible(), false);
+  await context.close();
+});
+
+test('two PCs with one GPU can be told apart on a phone', async t => {
+  const page = await open(t, STATES.sameGpu, PHONE);
+  if (!page) return;
+  const notes = await page.locator('[data-rig] .tag').evaluateAll(nodes => nodes.map(node => [node.textContent, node.getBoundingClientRect().width > 20]));
+  assert.deepEqual(notes, [['rig-a', true], ['rig-b', true]]);
+  await page.done();
 });
 
 test('a phone shows the first FPS figure and its bar before any scrolling, and cuts no number in half', async t => {

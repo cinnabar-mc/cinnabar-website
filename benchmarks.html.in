@@ -16,7 +16,7 @@
     :root { --cinnabar-red: @@RED@@; color-scheme: dark; }
   </style>
   <link rel="stylesheet" href="/benchmarks.css">
-  <script>if (/[?&](rig|resolution|distance|scene)=/.test(location.search)) document.documentElement.dataset.choosing = "";</script>
+  <script>if (/[?&](rig|resolution|distance|scene)=/.test(location.search)) { document.documentElement.dataset.choosing = ""; setTimeout(function () { delete document.documentElement.dataset.choosing; }, 6000); }</script>
 </head>
 <body class="benchmarks">
   <a class="skip-to-content" href="#content">Skip to content</a>
@@ -32,7 +32,7 @@
     <div class="notice" id="benchmark-notice" data-state="sample">
       <div>
         <p class="badge" id="benchmark-badge"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0h2v2H0zM4 0h2v2H4zM8 0h2v2H8zM0 4h2v2H0zM8 4h2v2H8zM0 8h2v2H0zM4 8h2v2H4zM8 8h2v2H8z"/></svg>Sample data</p>
-        <p class="freshness" id="benchmark-freshness" role="status"><span>Showing made-up sample data.</span></p>
+        <p class="freshness" id="benchmark-freshness" role="status"><span class="known">Showing made-up sample data.</span><span class="asking">Checking for live results…</span></p>
       </div>
       <button type="button" class="quiet-key" id="benchmark-refresh" hidden>Refresh</button>
     </div>
