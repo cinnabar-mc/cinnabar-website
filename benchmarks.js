@@ -38,9 +38,21 @@
     dense_base: ["Storage base", 12, "A pan across a storage hall and farms."],
   };
   const SPEEDS = [32, 64, 128, 256];
+  /** Every measurement: its name, unit and decimals, and whether a lower value is better. */
+  const METRICS = {
+    fps: {title: "Average FPS", unit: "FPS", digits: 1},
+    low: {title: "1% low FPS", unit: "FPS", digits: 1},
+    median: {title: "Median frame", unit: "ms", digits: 2, lower: true},
+    p99: {title: "p99 frame", unit: "ms", digits: 2, lower: true},
+    top: {title: "Top speed", unit: "blocks/s", digits: 0},
+    columns: {title: "Chunk columns shown", unit: "per second", digits: 0},
+  };
+  const direction = key => METRICS[key].lower ? "Lower is better" : "Higher is better";
   const isFlight = id => id.startsWith("fly_");
   const isJoin = id => id.endsWith("_join");
   const isSimplified = id => id === "vista_96_lod";
+  /** Scenes whose numbers do not say which client is better. */
+  const isUnranked = id => isSimplified(id) || isJoin(id);
   const STATUS = {
     verified: ["Verified", "Passed every check on settings, drawn objects and timing, and its publisher approved it for comparison."],
     sample: ["Sample", "Made-up numbers that show how a result looks."],
@@ -109,18 +121,20 @@
       median: number(value.median_ms, 36e5, "median_ms"), p99: number(value.p99_ms, 36e5, "p99_ms")};
   }
 
-  /** Reads Cinnabar's result against each other client, whichever side of the pair it is on. */
-  function readLeads(pairs) {
-    const leads = {};
+  const MIRRORED = {win: "loss", tie: "tie", loss: "win"};
+  /** Reads each client's published FPS verdict against each other client, and Cinnabar's speedup over them. */
+  function readPairs(pairs) {
+    const verdicts = {}, leads = {};
     for (const {left, right, result} of pairs) {
       known(CLIENTS, left, "pair"); known(CLIENTS, right, "pair");
-      if (left !== "cinnabar" && right !== "cinnabar") continue;
-      const mirrored = right === "cinnabar", {left_median_fps: a, right_median_fps: b, verdict} = result;
-      need(["win", "tie", "loss"].includes(verdict) && number(a, 1e6, "left_median_fps") > 0 && number(b, 1e6, "right_median_fps") > 0, "pair");
-      leads[mirrored ? left : right] = {ratio: mirrored ? b / a : a / b,
-        verdict: !mirrored || verdict === "tie" ? verdict : verdict === "win" ? "loss" : "win"};
+      const {left_median_fps: a, right_median_fps: b} = result, verdict = known(MIRRORED, result.verdict, "pair");
+      need(number(a, 1e6, "left_median_fps") > 0 && number(b, 1e6, "right_median_fps") > 0, "pair");
+      for (const [one, other, outcome, ratio] of [[left, right, verdict, a / b], [right, left, MIRRORED[verdict], b / a]]) {
+        verdicts[one] = {...verdicts[one], [other]: outcome};
+        if (one === "cinnabar") leads[other] = {ratio, verdict: outcome};
+      }
     }
-    return leads;
+    return {verdicts, leads};
   }
 
   /** Reads one client's chunk-flight speeds and says why each one did not count. */
@@ -147,7 +161,7 @@
     need(latest && typeof latest === "object", "latest");
     const lod = list(latest.lod, "lod"), summaries = [...list(latest.pooled, "pooled"), ...lod.map(entry => entry.summary)];
     const series = {id, profile: known(PROFILES, value.profile, "profile"), status: sample ? "sample" : "verified", clients,
-      run: sample ? null : readReference(latest), results: {}, leads: readLeads(list(latest.pairs, "pairs"))};
+      run: sample ? null : readReference(latest), results: {}, ...readPairs(list(latest.pairs, "pairs"))};
     for (const client of clients) {
       if (isFlight(id)) {
         series.results[client] = readFlight(list(latest.flights, "flights").find(entry => entry.client === client));
@@ -251,6 +265,17 @@
       missing: order.filter(id => rig.hardware && !all.some(series => series.id === id) && !attempts.some(entry => entry.id === id) && within({id}))};
   }
 
+  /** The clients with the best value of one measurement, whoever they are. Equal values share it as they are shown, and average
+      FPS follows the published verdicts, which know when a gap is too small to count. An unranked scene has no best. */
+  function best(series, key, clients = series.clients, value = client => series.results[client][key]) {
+    if (isUnranked(series.id) || clients.length < 2) return [];
+    const {digits, lower} = METRICS[key], measured = clients.filter(client => value(client) !== null);
+    const score = client => Number(value(client).toFixed(digits)) * (lower ? -1 : 1);
+    const verdict = (one, other) => key === "fps" && series.verdicts[one] ? series.verdicts[one][other] : undefined;
+    const beats = (one, other) => verdict(one, other) ? verdict(one, other) === "win" : score(one) > score(other);
+    return measured.filter(client => !measured.some(other => beats(other, client)));
+  }
+
   /* ---------- Rendering ---------- */
 
   const escapes = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"};
@@ -282,7 +307,7 @@
   const count = (value, one, many = one + "s") => `${value} ${value === 1 ? one : many}`;
 
   /** The clients a ranked scene should compare Cinnabar with but has no comparison for. */
-  const unpaired = series => isSimplified(series.id) || isJoin(series.id) || !series.clients.includes("cinnabar") ? [] : series.clients.filter(client => client !== "cinnabar" && !series.leads[client]);
+  const unpaired = series => isUnranked(series.id) || !series.clients.includes("cinnabar") ? [] : series.clients.filter(client => client !== "cinnabar" && !series.leads[client]);
 
   /** Explains a scene's result in one line, including why it has no winner. */
   function verdict(series) {
@@ -291,7 +316,7 @@
       return `Not ranked, because each client simplifies distant terrain in its own way. Image difference from full detail: ${differences.join(", ")}.`;
     }
     if (isJoin(series.id)) return "Not ranked, because joining is timed separately from frame rate.";
-    if (!series.clients.includes("cinnabar")) return "Not ranked, because Cinnabar did not run.";
+    if (!series.clients.includes("cinnabar")) return "No speedup, because Cinnabar did not run.";
     const missing = unpaired(series);
     return [...leadsOf(series).map(([client, lead]) => outcome(client, lead) + "."), ...(missing.length ? [`Comparison data unavailable for ${missing.map(client => CLIENTS[client]).join(" and ")}.`] : [])].join(" ");
   }
@@ -315,8 +340,14 @@
     return filters.join("");
   }
 
+  /** Marks a value as the best or as beaten, with words for screen readers. Without a best, nothing is marked. */
+  function mark(winners, client) {
+    if (!winners.includes(client)) return {attribute: winners.length ? " data-beaten" : "", words: ""};
+    return {attribute: " data-best", words: `<span class="visually-hidden">${winners.length > 1 ? "Tied for best" : "Best"}</span>`};
+  }
   /** One measured value with a bar on a scale that starts at zero. */
-  function measure(value, longest, digits, unit) {
+  function measure(value, longest, key) {
+    const {digits, unit} = METRICS[key];
     if (value === null || value === undefined) return `${NONE}<span class="visually-hidden">No result</span>`;
     return `<span class="value"><b>${fixed(value, digits)}</b><i>${unit}</i></span><span class="bar" aria-hidden="true"><span style="--share:${longest ? fixed(value / longest * 100, 2) : 0}%"></span></span>`;
   }
@@ -341,26 +372,29 @@
     const named = clients => clients.map(client => CLIENTS[client]).join(" and ");
     const without = flight ? scene.clients.filter(client => !flight.clients.includes(client)) : [], extra = flight ? flight.clients.filter(client => !scene.clients.includes(client)) : [];
     const source = without.length ? `, from a run without ${named(without)}` : extra.length ? `, from a run that also had ${named(extra)}` : "";
-    const columns = [["fps", "Average FPS", "Higher is better"], ["low", "1% low FPS", "Higher is better"], ["median", "Median frame", "Lower is better"],
-      ["p99", "p99 frame", "Lower is better"], ["flight", "Chunk flight", flight ? `At ${SCENES[flight.id][1]} chunks${source}` : view.distance === "all" ? "Not measured" : `Not measured at ${view.distance} chunks`], ["speedup", "Speedup", "Median visit FPS"]];
+    const measured = ["fps", "low", "median", "p99"];
+    const columns = [...measured.map(key => [key, METRICS[key].title, direction(key)]), ["flight", "Chunk flight", flight ? `At ${SCENES[flight.id][1]} chunks${source}` : view.distance === "all" ? "Not measured" : `Not measured at ${view.distance} chunks`], ["speedup", "Speedup", "Median visit FPS"]];
+    const winners = {...Object.fromEntries(measured.map(key => [key, best(scene, key)])), speedup: [],
+      flight: flight ? best(flight, "top", flight.clients.filter(client => scene.clients.includes(client))) : []};
     const ranked = Object.keys(scene.leads).length > 0, none = `${NONE}<span class="visually-hidden">Not compared</span>`;
     const row = client => {
       const values = scene.results[client], lead = scene.leads[client], flown = flight && flight.results[client];
       if (!values) {
         return `<tr role="row" data-client="${client}" data-absent><th role="rowheader" scope="row">${CLIENTS[client]}</th><td role="cell" colspan="6" class="absent">${pill("absent")} ${view.index.sample ? `The sample has no ${CLIENTS[client]} numbers.` : `This run did not include ${CLIENTS[client]}.`}</td></tr>`;
       }
-      const cells = [measure(values.fps, longest("fps"), 1, "FPS"), measure(values.low, longest("low"), 1, "FPS"),
-        measure(values.median, longest("median"), 2, "ms"), measure(values.p99, longest("p99"), 2, "ms"), flown && flown.top === null ? '<span class="word">None passed</span>' : measure(flown ? flown.top : null, top, 0, "blocks/s"),
+      const cells = [...measured.map(key => measure(values[key], longest(key), key)), flown && flown.top === null ? '<span class="word">None passed</span>' : measure(flown ? flown.top : null, top, "top"),
         ranked && client === "cinnabar" ? '<span class="word">Baseline</span>'
           : lead ? `<span class="value"><b>${fixed(lead.ratio, 2)}×</b></span><span class="word">${WORDS[lead.verdict]}</span>` : none];
       return `<tr role="row" data-client="${client}"><th role="rowheader" scope="row">${CLIENTS[client]}</th>`
-        + cells.map((cell, index) => `<td role="cell" class="cell-${columns[index][0]}" data-label="${columns[index][1]}" data-note="${esc(columns[index][2])}">${cell}</td>`).join("") + "</tr>";
+        + cells.map((cell, index) => { const [name, label, note] = columns[index], {attribute, words} = mark(winners[name], client);
+          return `<td role="cell" class="cell-${name}" data-label="${label}" data-note="${esc(note)}"${attribute}>${cell}${words}</td>`; }).join("") + "</tr>";
     };
     return `<div class="headline-head"><h2 id="headline-title" tabindex="-1">${esc(scene.name)}</h2>${pill(scene.status)}</div>`
       + `<p class="verdict">${esc(verdict(scene))}</p><p class="about">${esc(SCENES[scene.id][2])} Render distance ${SCENES[scene.id][1]}.</p>`
       + `<table class="scores" role="table" aria-labelledby="headline-title"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Client</th>`
       + columns.map(([, label, note]) => `<th role="columnheader" scope="col">${label}<small>${note}</small></th>`).join("")
-      + `</tr></thead><tbody role="rowgroup">${Object.keys(CLIENTS).map(row).join("")}</tbody></table>`;
+      + `</tr></thead><tbody role="rowgroup">${Object.keys(CLIENTS).map(row).join("")}</tbody></table>`
+      + (Object.values(winners).flat().length ? '<p class="best-key">Best value. Clients that tie share it.</p>' : "");
   }
 
   /** The top of a chart: the next tested speed for a flight, or a round number that leaves room above the largest value. */
@@ -371,8 +405,8 @@
   }
   /** One measurement over time: a line for each client from a zero baseline, a mark for each run and the newest value beside
       its name. Marks shrink from Retail Bedrock to Cinnabar, which is drawn last, so equal values still show every client. */
-  function chart(series, key, title, note, unit, digits) {
-    const {history} = series, times = history.map(point => Date.parse(point.recorded)), [first, last] = [times[0], times.at(-1)];
+  function chart(series, key) {
+    const {title, unit, digits} = METRICS[key], {history} = series, times = history.map(point => Date.parse(point.recorded)), [first, last] = [times[0], times.at(-1)];
     const value = (point, client) => point.values[client] ? point.values[client][key] : null;
     const top = ceiling(Math.max(...history.flatMap(point => series.clients.map(client => value(point, client) || 0))), key), round = amount => fixed(amount, amount % 1 ? 1 : 0);
     // Runs that share one moment are spread evenly, because time cannot separate them.
@@ -384,8 +418,9 @@
       const dots = points.filter(([, amount]) => amount !== null).map(([index, amount]) => `<i data-client="${client}" title="${CLIENTS[client]}, ${day(history[index].recorded)}, ${minute(history[index].recorded)}: ${fixed(amount, digits)} ${unit}" style="--x:${x(index).toFixed(2)}%;--y:${y(amount).toFixed(2)}%"></i>`).join("");
       return [`<path data-client="${client}" d="${path}"/>`, dots];
     });
+    const winners = best(series, key, series.clients, client => value(history.at(-1), client));
     const latest = client => { const amount = value(history.at(-1), client); return amount === null ? "None passed" : `<b>${fixed(amount, digits)}</b> ${unit}`; };
-    return `<figure class="chart"><figcaption>${title}<small>${note}</small></figcaption><ul>${series.clients.map(client => `<li><i data-client="${client}" aria-hidden="true"></i>${CLIENTS[client]} <span>${latest(client)}</span></li>`).join("")}</ul>`
+    return `<figure class="chart"><figcaption>${title}<small>${direction(key)}</small></figcaption><ul>${series.clients.map(client => { const {attribute, words} = mark(winners, client); return `<li${attribute}><i data-client="${client}" aria-hidden="true"></i>${CLIENTS[client]} <span>${latest(client)}</span>${words}</li>`; }).join("")}</ul>`
       + `<div class="plot" aria-hidden="true">${[top, top / 2, 0].map(amount => `<span class="scale">${round(amount)}</span>`).join("")}<div class="area"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines.map(([line]) => line).join("")}</svg>${lines.map(([, dots]) => dots).join("")}</div>`
       + `<span class="date">${stacked(history[0].recorded)}</span><span class="date">${stacked(history.at(-1).recorded)}</span></div></figure>`;
   }
@@ -394,16 +429,16 @@
     if (series.history.length < 2) return `<p class="intro">${count(series.history.length, "verified run")} so far. Charts appear after the second.</p>`;
     const rows = [...series.history].reverse().flatMap(point => series.clients.filter(client => point.values[client]).map(client =>
       `<tr role="row"><th role="rowheader" scope="row">${stacked(point.recorded)}</th><td role="cell" data-label="Client">${CLIENTS[client]}</td>`
-      + charts.map(([key, title, , unit, digits]) => `<td role="cell" class="number" data-label="${title}">${point.values[client][key] === null ? "None passed" : `<b>${fixed(point.values[client][key], digits)}</b> ${unit}`}</td>`).join("")
+      + charts.map(key => [key, METRICS[key]]).map(([key, {title, unit, digits}]) => `<td role="cell" class="number" data-label="${title}">${point.values[client][key] === null ? "None passed" : `<b>${fixed(point.values[client][key], digits)}</b> ${unit}`}</td>`).join("")
       + `<td role="cell" data-label="Commit"><code>${point.commit.slice(0, 10)}</code></td></tr>`));
-    return `<div class="charts">${charts.map(([key, ...labels]) => chart(series, key, ...labels)).join("")}</div>`
+    return `<div class="charts">${charts.map(key => chart(series, key)).join("")}</div>`
       + `<details class="more"><summary>Show the numbers</summary><table class="rows history" role="table" aria-label="${esc(series.name)} over time"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Recorded</th><th role="columnheader" scope="col">Client</th>`
-      + charts.map(([, title]) => `<th role="columnheader" scope="col" class="number">${title}</th>`).join("") + `<th role="columnheader" scope="col">Commit</th></tr></thead><tbody role="rowgroup">${rows.join("")}</tbody></table></details>`;
+      + charts.map(key => `<th role="columnheader" scope="col" class="number">${METRICS[key].title}</th>`).join("") + `<th role="columnheader" scope="col">Commit</th></tr></thead><tbody role="rowgroup">${rows.join("")}</tbody></table></details>`;
   }
   function renderTrend({index, scene}) {
     if (index.sample || !scene) return "";
     return `<h2 id="trends">Over time</h2><p class="intro">Verified runs of ${esc(scene.name)} on this PC, up to the last 30.</p>`
-      + renderHistory(scene, [["fps", "Average FPS", "Higher is better", "FPS", 1], ["low", "1% low FPS", "Higher is better", "FPS", 1], ["p99", "p99 frame", "Lower is better", "ms", 2]]);
+      + renderHistory(scene, ["fps", "low", "p99"]);
   }
 
   const heads = (labels) => labels.map(([label, className = ""]) => `<th role="columnheader" scope="col"${className ? ` class="${className}"` : ""}>${label}</th>`).join("");
@@ -412,24 +447,24 @@
     const {index, rig, scenes, scene: chosen, attempts, missing} = view;
     if (!scenes.length && !attempts.length) return "";
     const cell = (series, client) => {
-      if (!series.results[client]) return `${NONE}<span class="visually-hidden">Not run</span>`;
-      const {fps} = series.results[client], leads = Object.values(series.leads);
-      return leads.some(lead => lead.verdict !== "tie") && fps === Math.max(...series.clients.map(name => series.results[name].fps)) ? `<b>${fixed(fps, 1)}</b>` : fixed(fps, 1);
+      if (!series.results[client]) return {attribute: "", html: `${NONE}<span class="visually-hidden">Not run</span>`};
+      const {attribute, words} = mark(best(series, "fps"), client), fps = fixed(series.results[client].fps, METRICS.fps.digits);
+      return {attribute, html: words ? `<b>${fps}</b>${words}` : fps};
     };
     const row = (id, head, current, cells, comparison, status, className = "") => `<tr role="row"${className ? ` class="${className}"` : ""}${current ? ' aria-current="true"' : ""}><th role="rowheader" scope="row">${head}</th>`
       + `<td role="cell" class="number distance" data-label="Chunks">${SCENES[id][1]}</td>`
-      + Object.keys(CLIENTS).map(client => `<td role="cell" class="number" data-label="${CLIENTS[client]}">${cells(client)}</td>`).join("")
+      + Object.keys(CLIENTS).map(client => { const {attribute, html} = cells(client); return `<td role="cell" class="number" data-label="${CLIENTS[client]}"${attribute}>${html}</td>`; }).join("")
       + `<td role="cell" class="compare" data-label="Cinnabar speedup">${comparison}</td><td role="cell" class="status" data-label="Status">${status}</td></tr>`;
     const evidence = run => `<a class="file-link" href="${esc(fileOf(view, run))}">Run file<span class="visually-hidden"> ${esc(run.id)}</span></a>`;
     const rows = [...scenes.map(series => row(series.id, `<button type="button" id="open-${series.key}" data-scene="${series.key}">${esc(series.name)}</button>`, series === chosen, client => cell(series, client),
-      leadsOf(series).map(([client, lead]) => `<span class="lead-line"><b>${fixed(lead.ratio, 2)}×</b><span>vs ${CLIENTS[client]}</span><i>${SHORT[lead.verdict]}</i></span>`).join("") + unpaired(series).map(client => `<span class="lead-line"><b>--</b><span>vs ${CLIENTS[client]}</span><i>Unavailable</i></span>`).join("") || "Not ranked", pill(series.status))),
-    ...attempts.map(({id, run}) => row(id, `<span class="scene-name">${esc(SCENES[id][0])}</span>`, false, () => `${NONE}<span class="visually-hidden">Not compared</span>`, "Not compared",
+      leadsOf(series).map(([client, lead]) => `<span class="lead-line"><b>${fixed(lead.ratio, 2)}×</b><span>vs ${CLIENTS[client]}</span><i>${SHORT[lead.verdict]}</i></span>`).join("") + unpaired(series).map(client => `<span class="lead-line"><b>--</b><span>vs ${CLIENTS[client]}</span><i>Unavailable</i></span>`).join("") || (isUnranked(series.id) ? "Not ranked" : "Not compared"), pill(series.status))),
+    ...attempts.map(({id, run}) => row(id, `<span class="scene-name">${esc(SCENES[id][0])}</span>`, false, () => ({attribute: "", html: `${NONE}<span class="visually-hidden">Not compared</span>`}), "Not compared",
       `${pill(run.status)}<small>Speeds are in the <a href="${esc(fileOf(view, run))}">run file</a>.</small>`, "attempt"))].join("");
     // With nothing to compare, the table keeps only what there is to say.
     const bare = attempts.map(({id, run}) => `<tr role="row"><th role="rowheader" scope="row"><span class="scene-name">${esc(SCENES[id][0])}</span></th><td role="cell" class="status" data-label="Status">${pill(run.status)}</td>`
       + `<td role="cell" class="evidence-cell" data-label="Evidence">${evidence(run)}<small>Recorded ${stamp(run.recorded)}</small></td></tr>`).join("");
     const table = (className, labels, body) => `<table class="rows ${className}" role="table" aria-labelledby="scenes-title"><thead role="rowgroup"><tr role="row">${heads(labels)}</tr></thead><tbody role="rowgroup">${body}</tbody></table>`;
-    return `<h2 id="scenes-title">Scene by scene</h2><p class="intro">${scenes.length ? "Average FPS over every visit, and Cinnabar’s speedup by median visit. A client wins only when each of its visits beats each of the other’s and its median lead is at least 3%." : "None of these runs was verified, so their speeds are not compared here."}</p>`
+    return `<h2 id="scenes-title">Scene by scene</h2><p class="intro">${scenes.length ? "Average FPS over every visit, and Cinnabar’s speedup by median visit. A client wins only when each of its visits beats each of the other’s and its median lead is at least 3%. The best average is highlighted, and clients that tie share it." : "None of these runs was verified, so their speeds are not compared here."}</p>`
       + (scenes.length ? table("compared", [["Scene"], ["Chunks", "number"], ...Object.values(CLIENTS).map(name => [name, "number"]), ["Cinnabar speedup", "compare"], ["Status", "status"]], rows)
         : table("unverified", [["Scene"], ["Status", "status"], ["Evidence"]], bare))
       + (missing.length ? `<details class="more"><summary>${count(missing.length, "scene")} not run</summary><ul>${missing.map(id => `<li><b>${esc(SCENES[id][0])}</b><span>${esc(SCENES[id][2])}</span></li>`).join("")}</ul></details>` : "")
@@ -442,15 +477,16 @@
     return `<h2 id="flight-title">Chunk flight</h2><p class="intro">How fast you can fly over new terrain before it stops loading in time. A speed counts when at least 99% of the view stays loaded and 99% of chunks appear within 1,000 ms. It is inconclusive when the server was too slow to tell.</p>`
       + view.flights.map(series => {
         const absent = Object.keys(CLIENTS).filter(client => !series.clients.includes(client)).map(client => CLIENTS[client]);
+        const winners = best(series, "top");
         const tops = client => series.results[client].top ? `Up to ${series.results[client].top} blocks/s` : "None passed";
-        return `<table class="rows ladder" role="table"><caption>Render distance ${SCENES[series.id][1]}${view.index.sample ? pill("sample") : ""}${absent.length ? `<span class="missing">${esc(absent.join(" and "))}: not run</span>` : ""}<span class="tops" aria-hidden="true">${series.clients.map(client => `<span>${CLIENTS[client]}: <b>${tops(client).toLowerCase()}</b></span>`).join("")}</span></caption><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Speed</th>`
-          + series.clients.map(client => `<th role="columnheader" scope="col">${CLIENTS[client]}<small>${tops(client)}</small></th>`).join("")
+        return `<table class="rows ladder" role="table"><caption>Render distance ${SCENES[series.id][1]}${view.index.sample ? pill("sample") : ""}${absent.length ? `<span class="missing">${esc(absent.join(" and "))}: not run</span>` : ""}<span class="tops" aria-hidden="true">${series.clients.map(client => `<span${mark(winners, client).attribute}>${CLIENTS[client]}: <b>${tops(client).toLowerCase()}</b></span>`).join("")}</span></caption><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Speed</th>`
+          + series.clients.map(client => { const {attribute, words} = mark(winners, client); return `<th role="columnheader" scope="col"${attribute}>${CLIENTS[client]}<small>${tops(client)}</small>${words}</th>`; }).join("")
           + `</tr></thead><tbody role="rowgroup">${SPEEDS.map((speed, index) => `<tr role="row"><th role="rowheader" scope="row"><span class="speed"><b>${speed}</b> blocks/s</span></th>`
             + series.clients.map(client => {
               const step = series.results[client].steps[index];
               return `<td role="cell" data-label="${CLIENTS[client]}"><div class="step">${pill(step.status, step.status === "sustained" ? "Sustained" : "")}<span class="evidence"><span><b>${percent(step.loaded)}%</b> loaded</span><span><b>${fixed(step.wait, 0)}</b> ms</span></span>${step.reason ? `<small>${esc(step.reason)}</small>` : ""}</div></td>`;
             }).join("") + "</tr>").join("")}</tbody></table>`
-          + (view.index.sample ? "" : renderHistory(series, [["top", "Top speed", "Higher is better", "blocks/s", 0], ["columns", "Chunk columns shown", "Higher is better", "per second", 0]]));
+          + (view.index.sample ? "" : renderHistory(series, ["top", "columns"]));
       }).join("");
   }
 
@@ -514,7 +550,7 @@
     return {view, ...parts, jump: jumps.length < 2 ? "" : jumps.map(([name, label]) => `<a href="#${name === "trend" ? "trends" : `benchmark-${name}`}">${label}</a>`).join(""), command: esc(command(view))};
   }
 
-  const api = {CLIENTS, SCENES, STATUS, SUITE, PROFILES, readIndex, listRigs, select, render, command};
+  const api = {CLIENTS, SCENES, STATUS, SUITE, PROFILES, readIndex, listRigs, select, best, render, command};
   if (typeof module !== "undefined" && module.exports) { module.exports = api; return; }
 
   /* ---------- In the browser ---------- */

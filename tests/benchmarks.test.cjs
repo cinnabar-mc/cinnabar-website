@@ -73,6 +73,7 @@ test('the page is complete before any script or request runs', () => {
   assert.equal(words(document.querySelector('#benchmark-freshness .known')), 'Showing made-up sample data.');
   assert.equal(document.querySelectorAll('.scores tbody tr').length, 3);
   assert.equal(document.querySelector('.scores [data-client="cinnabar"] .cell-fps b').textContent, '123.5');
+  assert.deepEqual([...document.querySelectorAll('.scores .cell-fps[data-best]')].map(node => node.closest('tr').dataset.client), ['cinnabar', 'perlin']);
   assert.equal(document.querySelectorAll('#benchmark-scenes .rows tbody tr').length, 5);
   assert.deepEqual([...document.querySelectorAll('#benchmark-filters [data-rig] > span')].map(node => node.textContent), ['Radeon RX 570', 'Mac mini']);
   assert.equal(words(document.querySelector('.start')), 'Run it on your PC');
@@ -146,6 +147,85 @@ test('charts plot every verified run from zero, with the same numbers in a table
   assert.deepEqual([...charts[0].querySelectorAll('path')].map(node => node.dataset.client), ['retail', 'perlin', 'cinnabar']);
   assert.equal(document.querySelectorAll('.history tbody tr').length, 15);
   assert.match(words(document.querySelector('.history tbody tr')), /^20 Dec 2026 ?14:05 UTC ?Cinnabar ?107\.8 FPS/);
+});
+
+/** The recorded index with the newest Valley view numbers replaced, each as [cinnabar, retail, perlin], and the given verdicts. */
+const CLIENTS = ['cinnabar', 'retail', 'perlin'];
+const measured = (metrics, pairs = []) => index(value => {
+  const [{latest, history}] = value.rigs[0].series;
+  latest.pairs = pairs.map(([left, right, verdict]) => ({left, right, result: {verdict, left_median_fps: 100, right_median_fps: 100}}));
+  for (const [key, values] of Object.entries(metrics)) CLIENTS.forEach((client, at) => {
+    latest.pooled.find(entry => entry.client === client).metrics[key] = values[at];
+    const sample = history[0].samples.find(entry => entry.client === client);
+    if (key in sample) sample[key] = values[at];
+  });
+});
+/** The clients highlighted in one column of the headline. */
+const leaders = (page, column) => CLIENTS.filter(client => parse(page.headline).querySelector(`.scores [data-client="${client}"] .cell-${column}[data-best]`));
+
+test('each column highlights its best value, whichever client it belongs to', () => {
+  for (const [at, winner] of CLIENTS.entries()) {
+    const only = (best, rest) => CLIENTS.map((_, client) => client === at ? best : rest);
+    const higher = show(measured({avg_fps: only(200, 100), low_1_fps: only(90, 40), median_ms: only(9, 5), p99_ms: only(20, 10)}));
+    for (const column of ['fps', 'low']) assert.deepEqual(leaders(higher, column), [winner], column);
+    for (const column of ['median', 'p99']) assert.deepEqual(leaders(higher, column), CLIENTS.filter(client => client !== winner), column);
+    const lower = show(measured({median_ms: only(5, 9), p99_ms: only(10, 20)}));
+    for (const column of ['median', 'p99']) assert.deepEqual(leaders(lower, column), [winner], column);
+  }
+});
+
+test('a client can win one column while it ties or loses the others', () => {
+  // The first published run: Cinnabar and Retail Bedrock tie on FPS, and Retail Bedrock has the lowest median frame.
+  const page = show(measured({avg_fps: [922.509, 922.148, 798.932], low_1_fps: [525.359, 468.738, 487.074], median_ms: [1.0426, 1.0284, 1.1992], p99_ms: [1.5977, 1.9525, 1.8097]},
+    [['cinnabar', 'perlin', 'win'], ['cinnabar', 'retail', 'tie'], ['perlin', 'retail', 'loss']]));
+  assert.deepEqual(['fps', 'low', 'median', 'p99'].map(column => leaders(page, column)), [['cinnabar', 'retail'], ['cinnabar'], ['retail'], ['cinnabar']]);
+  const cell = (client, column) => words(parse(page.headline).querySelector(`[data-client="${client}"] .cell-${column}`));
+  assert.deepEqual([cell('retail', 'fps'), cell('retail', 'median'), cell('cinnabar', 'median')], ['922.1FPSTied for best', '1.03msBest', '1.04ms']);
+  assert.equal(words(parse(page.headline).querySelector('.best-key')), 'Best value. Clients that tie share it.');
+  // The scene table and the newest value of each chart agree with the headline.
+  assert.deepEqual([...parse(page.scenes).querySelectorAll('.compared tbody tr:first-child [data-best]')].map(node => node.dataset.label), ['Cinnabar', 'Retail Bedrock']);
+  assert.deepEqual([...parse(page.trend).querySelectorAll('.chart')].map(node => [...node.querySelectorAll('li[data-best] i')].map(mark => mark.dataset.client).sort()), [['cinnabar', 'retail'], ['cinnabar'], ['cinnabar']]);
+});
+
+test('values that read the same tie, and a published verdict settles average FPS', () => {
+  const close = {avg_fps: [100.04, 99.96, 100.01], low_1_fps: [40.01, 39.99, 30], median_ms: [9.001, 8.999, 9.02], p99_ms: [18, 18, 18]};
+  const page = show(measured(close));
+  assert.deepEqual(['fps', 'low', 'median', 'p99'].map(column => leaders(page, column)), [CLIENTS, ['cinnabar', 'retail'], ['cinnabar', 'retail'], CLIENTS]);
+  // Two other clients can tie ahead of Cinnabar, in whichever order their pair was published.
+  const ahead = {avg_fps: [90, 101, 100]}, lost = [['cinnabar', 'retail', 'loss'], ['perlin', 'cinnabar', 'win']];
+  for (const pair of [['retail', 'perlin', 'tie'], ['perlin', 'retail', 'tie']]) assert.deepEqual(leaders(show(measured(ahead, [...lost, pair])), 'fps'), ['retail', 'perlin']);
+  // Without a verdict on them, their numbers decide.
+  assert.deepEqual(leaders(show(measured(ahead, lost)), 'fps'), ['retail']);
+});
+
+test('nothing is highlighted where there is no winner to name', () => {
+  const highlighted = page => [...parse(page.headline).querySelectorAll('[data-best], [data-beaten]')].map(node => node.className);
+  for (const scene of ['cold_join', 'vista_96_lod']) {
+    const page = show(index(value => { value.rigs[0].series = value.rigs[0].series.filter(entry => entry.scene === scene); }));
+    assert.deepEqual([highlighted(page), parse(page.scenes).querySelectorAll('[data-best]').length, parse(page.headline).querySelector('.best-key')], [[], 0, null], scene);
+  }
+  const alone = show(index(value => { const [series] = value.rigs[0].series; series.clients = ['cinnabar']; series.latest.pairs = []; value.rigs[0].series = [series]; }));
+  assert.deepEqual(highlighted(alone), []);
+  // Two other clients still have a winner between them.
+  const others = show(index(value => { const [series] = value.rigs[0].series; series.clients = ['retail', 'perlin']; series.latest.pairs = series.latest.pairs.filter(pair => ![pair.left, pair.right].includes('cinnabar')); value.rigs[0].series = [series]; }));
+  assert.deepEqual(leaders(others, 'fps'), ['perlin']);
+  assert.equal(words(parse(others.headline).querySelector('.verdict')), 'No speedup, because Cinnabar did not run.');
+  assert.equal(words(parse(others.scenes).querySelector('.compared tbody .compare')), 'Not compared');
+});
+
+test('chunk flight highlights the fastest speed that passed', () => {
+  const tops = (cinnabar, retail, perlin) => show(index(value => flight(value, (flights, series) => {
+    for (const [client, top] of Object.entries({cinnabar, retail, perlin})) {
+      flights.find(entry => entry.client === client).max_sustainable_bps = top;
+      series.history[0].samples.find(entry => entry.client === client).max_sustainable_bps = top;
+    }
+  })));
+  const ladder = page => [...parse(page.flights).querySelectorAll('.ladder thead [data-best]')].map(node => node.firstChild.textContent);
+  for (const [speeds, clients, names] of [[[64, 32, 128], ['perlin'], ['Perlin']], [[32, 128, 64], ['retail'], ['Retail Bedrock']], [[64, 64, null], ['cinnabar', 'retail'], ['Cinnabar', 'Retail Bedrock']], [[null, null, null], [], []]]) {
+    const page = tops(...speeds);
+    assert.deepEqual([leaders(page, 'flight'), ladder(page)], [clients, names]);
+    assert.deepEqual([...parse(page.flights).querySelectorAll('.chart')[0].querySelectorAll('li[data-best] i')].map(node => node.dataset.client).sort(), [...clients].sort());
+  }
 });
 
 test('a flight where no speed passed breaks the line instead of drawing a zero', () => {

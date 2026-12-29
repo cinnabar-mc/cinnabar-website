@@ -181,6 +181,8 @@ unchanged index costs a 304.
   has results but no `updatedAt` is refused, because the page could not say how fresh they are.
 - History is sorted by capture time and then run ID, the reverse of the API's order, so its last point is always `latest`.
 - The headline's flight comes from the chosen render distance. It has the scene's exact clients if it can, and says so when it does not.
+- `best` in `benchmarks.js` picks the highlighted value of every column, for any client. Values that read the same tie. Average FPS
+  follows the published verdicts, so two clients the API calls a tie are both highlighted. Join scenes and simplified terrain have no best.
 - Test setup links the chosen result's own file and SHA-256, which outlast the 100 recent runs.
 - The Radeon RX 570 and Mac mini stay listed until somebody measures them, under keys such as `placeholder:macos` that no
   published rig ID can match.

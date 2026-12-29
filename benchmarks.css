@@ -90,7 +90,12 @@ thead th small { display: block; margin-top: var(--space-4); color: var(--quiet)
 .bar { display: block; height: var(--space-4); margin-top: var(--space-8); background: var(--line); }
 .bar span { display: block; width: var(--share); height: 100%; background: var(--quiet); }
 .cell-fps .bar { height: var(--space-12); }
-[data-client="cinnabar"] .bar span { background: var(--red-line); }
+/* The accent belongs to the best value, never to a client. Beaten figures step back in weight too, so it does not depend on colour. */
+[data-best] .bar span { background: var(--red-line); }
+.benchmarks [data-best] b, .ladder thead [data-best] small { color: var(--red-text); }
+.scores [data-beaten] .value b { color: var(--soft); font-weight: 500; }
+.best-key { display: flex; align-items: center; gap: var(--space-8); padding-block: var(--space-12); border-top: 2px solid var(--line); color: var(--soft); font-size: 14px; }
+.best-key::before { content: ""; flex: none; width: var(--space-24); height: var(--space-4); background: var(--red-line); }
 .none { color: var(--quiet); font-family: var(--mono); }
 .scores .absent { color: var(--soft); }
 .absent .pill { margin-right: var(--space-12); }
@@ -170,11 +175,11 @@ thead th small { display: block; margin-top: var(--space-4); color: var(--quiet)
 .area svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .area path { fill: none; stroke: var(--quiet); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .area path[data-client="retail"] { stroke: var(--soft); stroke-dasharray: 6 4; }
-.area path[data-client="cinnabar"] { stroke: var(--red-line); }
+.area path[data-client="cinnabar"] { stroke: var(--ink); }
 /* A hollow square, a hollow diamond and a solid square, each with a dark outline. Equal values nest, and near ones stay apart. */
 .chart i { flex: none; width: 12px; height: 12px; border: 2px solid var(--quiet); background: var(--ground); box-shadow: 0 0 0 1px var(--ground); transform: rotate(45deg); }
 .chart i[data-client="retail"] { width: 14px; height: 14px; border-color: var(--soft); transform: none; }
-.chart i[data-client="cinnabar"] { width: 8px; height: 8px; border: 0; background: var(--red-line); transform: none; }
+.chart i[data-client="cinnabar"] { width: 8px; height: 8px; border: 0; background: var(--ink); transform: none; }
 .area i { position: absolute; left: var(--x); top: var(--y); translate: -50% -50%; }
 .date { grid-area: from; margin-top: var(--space-8); }
 .date small { display: block; font-size: 14px; }
@@ -371,5 +376,6 @@ code { font: 400 14px/1.5 var(--mono); }
   .chart i { border: 2px solid CanvasText; background: Canvas !important; }
   .chart i[data-client="cinnabar"] { background: CanvasText !important; }
   .area path { stroke: CanvasText !important; }
+  [data-best] .bar span, .best-key::before { background: Highlight !important; forced-color-adjust: none; }
   .bar span, .rows tr[aria-current] th::before, .select::after, .start::before, .more summary::before { background: CanvasText !important; forced-color-adjust: none; }
 }

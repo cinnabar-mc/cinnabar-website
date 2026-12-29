@@ -120,6 +120,8 @@ test('every state is accessible, fits and keeps 48px targets at every width', {t
       if (!page) return;
       for (const width of WIDTHS) {
         await page.setViewportSize({width, height: width < 600 ? 844 : 900});
+        // Crossing 600px redraws the page, which must not close the drawers in the middle of the checks.
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
         const found = await problems(page);
         if (Object.keys(found).length) wrong[`${name} ${width}`] = found;
       }
@@ -238,6 +240,25 @@ test('an unavailable comparison never reaches the status beside it', async t => 
     await page.done();
   }
   assert.deepEqual(wrong, []);
+});
+
+test('the accent marks the best value and never a client', async t => {
+  for (const winner of ['cinnabar', 'retail', 'perlin']) {
+    const page = await open(t, {body: live(value => { const {latest} = value.rigs[0].series[0]; latest.pairs = [];
+      for (const {client, metrics} of latest.pooled) Object.assign(metrics, client === winner ? {avg_fps: 200, median_ms: 5} : {avg_fps: 100, median_ms: 10}); })}, DESKTOP);
+    if (!page) return;
+    const {accent, bars, marks} = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('i')), colour = (node, property) => getComputedStyle(node)[property];
+      probe.style.color = 'var(--red-line)';
+      const accent = colour(probe, 'color'), fills = [...document.querySelectorAll('.scores :is(.cell-fps, .cell-median) .bar span')];
+      return {accent, bars: fills.map(node => [node.closest('tr').dataset.client, colour(node, 'backgroundColor')]),
+        marks: [...document.querySelectorAll('.chart path, .chart i')].flatMap(node => [colour(node, 'stroke'), colour(node, 'backgroundColor'), colour(node, 'borderTopColor')])};
+    });
+    assert.equal(bars.length, 6);
+    for (const [client, fill] of bars) assert.equal(fill === accent, client === winner, `${client} when ${winner} wins`);
+    assert.ok(marks.length && !marks.includes(accent), 'a chart mark has the accent');
+    await page.done();
+  }
 });
 
 test('two PCs with one GPU can be told apart on a phone', async t => {
