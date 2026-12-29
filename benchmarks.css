@@ -92,8 +92,9 @@ thead th small { display: block; margin-top: var(--space-4); color: var(--quiet)
 .cell-fps .bar { height: var(--space-12); }
 /* The accent belongs to the best value, never to a client. Beaten figures step back in weight too, so it does not depend on colour. */
 [data-best] .bar span { background: var(--red-line); }
-.benchmarks [data-best] b, .ladder thead [data-best] small { color: var(--red-text); }
-.scores [data-beaten] .value b { color: var(--soft); font-weight: 500; }
+.benchmarks [data-best] b, .ladder thead [data-best] small { color: var(--red-text); font-weight: 700; }
+.scores .cell-fps[data-best] b { font-weight: 800; }
+:is(.scores, .chart, .tops) [data-beaten] b { color: var(--soft); font-weight: 500; }
 .best-key { display: flex; align-items: center; gap: var(--space-8); padding-block: var(--space-12); border-top: 2px solid var(--line); color: var(--soft); font-size: 14px; }
 .best-key::before { content: ""; flex: none; width: var(--space-24); height: var(--space-4); background: var(--red-line); }
 .none { color: var(--quiet); font-family: var(--mono); }

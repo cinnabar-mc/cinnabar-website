@@ -127,6 +127,7 @@
     const verdicts = {}, leads = {};
     for (const {left, right, result} of pairs) {
       known(CLIENTS, left, "pair"); known(CLIENTS, right, "pair");
+      need(left !== right, "pair");
       const {left_median_fps: a, right_median_fps: b} = result, verdict = known(MIRRORED, result.verdict, "pair");
       need(number(a, 1e6, "left_median_fps") > 0 && number(b, 1e6, "right_median_fps") > 0, "pair");
       for (const [one, other, outcome, ratio] of [[left, right, verdict, a / b], [right, left, MIRRORED[verdict], b / a]]) {
@@ -269,18 +270,20 @@
       FPS follows the published verdicts, which know when a gap is too small to count. An unranked scene has no best. */
   function best(series, key, clients = series.clients, value = client => series.results[client][key]) {
     if (isUnranked(series.id) || clients.length < 2) return [];
-    const {digits, lower} = METRICS[key], measured = clients.filter(client => value(client) !== null);
-    const score = client => Number(value(client).toFixed(digits)) * (lower ? -1 : 1);
+    const {digits, lower} = METRICS[key], measured = clients.filter(client => value(client) != null);
+    // The figure on screen decides, so nobody is ranked by a digit that readers cannot see.
+    const score = client => Number(fixed(value(client), digits, false)) * (lower ? -1 : 1);
     const verdict = (one, other) => key === "fps" && series.verdicts[one] ? series.verdicts[one][other] : undefined;
     const beats = (one, other) => verdict(one, other) ? verdict(one, other) === "win" : score(one) > score(other);
-    return measured.filter(client => !measured.some(other => beats(other, client)));
+    return measured.filter(client => !measured.some(other => other !== client && beats(other, client)));
   }
 
   /* ---------- Rendering ---------- */
 
   const escapes = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"};
   const esc = value => String(value).replace(/[&<>"']/g, character => escapes[character]);
-  const fixed = (value, digits) => value.toLocaleString("en-US", {minimumFractionDigits: digits, maximumFractionDigits: digits});
+  /** The one way this page rounds a number, with or without commas between thousands. */
+  const fixed = (value, digits, useGrouping = true) => value.toLocaleString("en-US", {minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping});
   /** A share to one decimal, or two where rounding would seem to reach the 99% a flight needs, or all of it. */
   const percent = value => fixed(value, value !== 100 && (Math.abs(value - 99) < .095 || value > 99.9) ? 2 : 1);
   const NONE = '<span class="none" aria-hidden="true">--</span>';
@@ -343,7 +346,7 @@
   /** Marks a value as the best or as beaten, with words for screen readers. Without a best, nothing is marked. */
   function mark(winners, client) {
     if (!winners.includes(client)) return {attribute: winners.length ? " data-beaten" : "", words: ""};
-    return {attribute: " data-best", words: `<span class="visually-hidden">${winners.length > 1 ? "Tied for best" : "Best"}</span>`};
+    return {attribute: " data-best", words: `<span class="visually-hidden">${winners.length > 1 ? ", tied for best" : ", best"}</span>`};
   }
   /** One measured value with a bar on a scale that starts at zero. */
   function measure(value, longest, key) {
@@ -368,14 +371,15 @@
       return empty("No frame-rate result at this distance", view.flights.length ? 'Only <a href="#flight-title">chunk flight</a> was measured here.' : 'The runs here were not verified. <a href="#scenes-title">See their status</a>.');
     }
     const longest = key => Math.max(0, ...scene.clients.map(client => scene.results[client][key]));
-    const top = flight ? Math.max(0, ...flight.clients.map(client => flight.results[client].top || 0)) : 0;
+    // A flight can have clients that this table does not show, and those neither win nor set the scale.
+    const flyers = flight ? flight.clients.filter(client => scene.clients.includes(client)) : [], top = Math.max(0, ...flyers.map(client => flight.results[client].top || 0));
     const named = clients => clients.map(client => CLIENTS[client]).join(" and ");
     const without = flight ? scene.clients.filter(client => !flight.clients.includes(client)) : [], extra = flight ? flight.clients.filter(client => !scene.clients.includes(client)) : [];
     const source = without.length ? `, from a run without ${named(without)}` : extra.length ? `, from a run that also had ${named(extra)}` : "";
     const measured = ["fps", "low", "median", "p99"];
     const columns = [...measured.map(key => [key, METRICS[key].title, direction(key)]), ["flight", "Chunk flight", flight ? `At ${SCENES[flight.id][1]} chunks${source}` : view.distance === "all" ? "Not measured" : `Not measured at ${view.distance} chunks`], ["speedup", "Speedup", "Median visit FPS"]];
     const winners = {...Object.fromEntries(measured.map(key => [key, best(scene, key)])), speedup: [],
-      flight: flight ? best(flight, "top", flight.clients.filter(client => scene.clients.includes(client))) : []};
+      flight: flight && !isUnranked(scene.id) ? best(flight, "top", flyers) : []};
     const ranked = Object.keys(scene.leads).length > 0, none = `${NONE}<span class="visually-hidden">Not compared</span>`;
     const row = client => {
       const values = scene.results[client], lead = scene.leads[client], flown = flight && flight.results[client];
