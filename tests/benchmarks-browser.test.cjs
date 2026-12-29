@@ -56,6 +56,7 @@ async function open(t, {body, search = '', delay = 0}, viewport) {
   if (unavailable) return t.skip(unavailable);
   const context = await browser.newContext({viewport, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write']}), page = await context.newPage();
   const answer = {body}, errors = [];
+  page.setDefaultTimeout(10000);
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => { window.shift = 0; new PerformanceObserver(list => { for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.shift += entry.value; }).observe({type: 'layout-shift', buffered: true}); });
   await page.route(url => url.origin !== origin, async route => {
@@ -188,6 +189,34 @@ test('a blocked copy explains itself under its own key, and the whole SHA-256 fi
       if (shown !== 1 || overflow || below[0] < 0 || below[0] > 24) wrong.push(`${place} ${width}: shown ${shown}, past the edge ${overflow}, below the key ${below}`);
       const found = await problems(page);
       if (Object.keys(found).length) wrong.push(`${place} ${width}: ${JSON.stringify(found)}`);
+    }
+    await page.done();
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('a blocked copy writes only under its own key, even when one run is named like the note of another', async t => {
+  const wrong = [];
+  for (const reversed of [false, true]) {
+    const body = live(({runs}) => {
+      const [first, second] = ['fixture-08', 'fixture-07'].map(id => runs.findIndex(run => run.runId === id));
+      runs[second].runId = 'fixture-08-note';
+      if (reversed) [runs[first], runs[second]] = [runs[second], runs[first]];
+    });
+    const page = await open(t, {body}, PHONE);
+    if (!page) return;
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new DOMException('Denied', 'NotAllowedError')); });
+    for (const id of ['runs-digest-fixture-08', 'runs-digest-fixture-08-note', 'setup-digest-fixture-08']) {
+      const button = page.locator(`button[id="${id}"]`);
+      await button.click();
+      await page.waitForFunction(id => document.getElementById(id.split('-')[0] + '-status').textContent.includes(document.querySelector(`button[id="${id}"]`).dataset.digest), id);
+      const found = await button.evaluate(button => {
+        const ids = [...document.querySelectorAll('[id]')].map(node => node.id), own = button.closest('td, .proof').querySelector('.digest-note'), range = document.createRange();
+        range.selectNodeContents(own);
+        return {twice: ids.filter((id, at) => ids.indexOf(id) !== at), keys: [...document.querySelectorAll('[data-digest]')].filter(node => node.textContent !== 'Copy').map(node => node.id),
+          own: own.textContent.includes(button.dataset.digest), others: [...document.querySelectorAll('.digest-note')].filter(node => node !== own && node.textContent).length, overflow: Math.max(0, Math.round(range.getBoundingClientRect().right - innerWidth))};
+      });
+      if (found.twice.length || found.keys.length || !found.own || found.others || found.overflow) wrong.push(`${id}${reversed ? ', reversed' : ''}: ${JSON.stringify(found)}`);
     }
     await page.done();
   }

@@ -319,7 +319,7 @@ test('a failed copy takes back an earlier "Copied"', async () => {
     assert.match(page.text(status), /Copying is blocked here/);
     // The same words stand under the key, and leave with the next attempt.
     const notes = () => [...page.document.querySelectorAll('.digest-note')].filter(node => node.textContent).map(node => node.id);
-    assert.deepEqual(notes(), second.includes('digest') ? [second + '-note'] : []);
+    assert.deepEqual(notes(), second.includes('digest') ? ['note-' + second] : []);
     allowed = true;
     await page.click('#' + first);
     assert.deepEqual(notes(), []);

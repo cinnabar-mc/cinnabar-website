@@ -454,8 +454,9 @@
       }).join("");
   }
 
-  /** The start of a file's SHA-256, with a key that copies all of it and reports in the given section. */
-  const digest = (run, place) => `<span class="digest"><span class="digest-name">SHA-256</span><code>${run.digest.slice(0, 10)}…</code><button type="button" class="box-key" id="${place}-digest-${run.id}" data-digest="${run.digest}" data-status="${place}-status" aria-label="Copy the SHA-256 of ${esc(run.id)}">Copy</button></span><span class="digest-note" id="${place}-digest-${run.id}-note"></span>`;
+  /** The start of a file's SHA-256, with a key that copies all of it and reports in the given section. The note's ID adds to the
+      front of the key's, because a run's own ID can end in anything. */
+  const digest = (run, place) => `<span class="digest"><span class="digest-name">SHA-256</span><code>${run.digest.slice(0, 10)}…</code><button type="button" class="box-key" id="${place}-digest-${run.id}" data-digest="${run.digest}" data-status="${place}-status" aria-label="Copy the SHA-256 of ${esc(run.id)}">Copy</button></span><span class="digest-note" id="note-${place}-digest-${run.id}"></span>`;
   const fileOf = (view, run) => `${view.files}/${run.id}`;
 
   /** Every recent publication from this PC, whatever its outcome, with what is needed to check it. */
@@ -626,7 +627,7 @@
       copied(button);
       element(id).textContent = done;
     } catch (_) {
-      const message = element(id).textContent = fallback(), note = element(button.id + "-note");
+      const message = element(id).textContent = fallback(), note = element("note-" + button.id);
       if (note) note.textContent = message;
     }
   }
