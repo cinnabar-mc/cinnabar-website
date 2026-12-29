@@ -2,7 +2,7 @@
 """Render the standalone site using Cinnabar's original artwork and release filenames."""
 
 import argparse
-from html import escape
+from html import escape, unescape
 import json
 import os
 import re
@@ -41,6 +41,52 @@ WARNING = ("Cinnabar is a non-vanilla client and still in development. Its movem
            "Play on servers at your own risk.")
 # The made-up run /benchmarks/ shows until the API has a real one: `client-benchmarks demo`, then `reduce`.
 BENCHMARK_SAMPLE = HERE / "assets" / "benchmarks" / "windows-rx570.synthetic.json"
+# What each permission lets a mod do, for players. The client's own descriptions are written for its developers, so these say the same
+# from docs/modding/src/guides/grants.md in plain words. A permission without a line here keeps the client's description.
+PERMISSIONS = {
+    "terrain": "Reads the blocks around you. Together with Attack reach, it can also break blocks at once, without mining them.",
+    "player_state": "Reads details of your game, such as your inventory, hunger, effects, chat and ping. It can’t change them.",
+    "clock": "Reads the time and time zone set on your device.",
+    "environment": "Changes the time of day and weather you see, and the look of the game’s menus. Nobody else sees the difference.",
+    "players": "Reads where other players near you are and which way they face, and where your camera is.",
+    "camera": "Turns, tilts and moves your view, and can react when you are teleported.",
+    "item_use": "Uses the item in your hand again and again while you hold the button, without the usual short wait. Items that recharge still take their time.",
+    "controls": "Sees the keys and buttons you press in the game, and can take some over. It can also add touch buttons and text boxes.",
+    "hud": "Puts its own cards, labels and crosshair on your screen, and can restyle name tags, tooltips and the flash when you are hurt.",
+    "interaction": "Changes how far you can hit, up to a limit Cinnabar sets. Can repeat attacks while you hold the attack button and keep mining the block you’re pointing at. Together with Terrain, it can also break blocks at once.",
+    "movement": "Reads how you are moving, and can move and jump for you.",
+    "settings": "Saves its settings in one small file on your device.",
+    "render": "Adds visual effects and shapes to the world you see.",
+    "world_draw": "Draws shapes in the world. Only you see them.",
+    "entity_observe": "Reads where nearby players and creatures are, so it can draw around them.",
+    "entity_highlight": "Draws things attached to players and creatures, such as highlights.",
+    "render_through_walls": "Shows its drawings through walls, and reads details of the world that mods normally can’t.",
+    "render_material": "Draws with its own patterns, and can draw groups of blocks.",
+    "render_post": "Changes how the finished picture looks, such as its colors.",
+    "render_depth": "Lets its visual effects tell how far away things are.",
+    "entities": "Reads where nearby animals, monsters and other creatures are. Players are not included.",
+    "commands": "Asks the game to run the commands listed with it, and no others.",
+    "packet_delay": "Holds back what your game sends to the server and what the server sends back, by up to one second. It can also read where the server last saw you.",
+    "screen": "Adds its own panel beside chests and your inventory.",
+    "items": "Reads the list of items that exist in the world or server you are on.",
+    "recipes": "Reads the list of recipes in the world or server you are on.",
+    "keys": "Reacts when you press the shortcut keys it lists.",
+    "inventory": "Moves items for you: it can swap your offhand, take items in Creative and fill in crafting recipes.",
+    "block_highlights": "Marks blocks in the world. Only you see the marks.",
+    "fullbright": "Makes dark places look bright on your screen. The world’s light does not change.",
+    "audio": "Sees which sounds are about to play, and can silence them.",
+    "packets": "Sees and can change everything your game and the server send each other, and can add resource packs. Allow it only for a mod you fully trust.",
+    "wasi": "Lets the mod tell the time, pick random numbers and keep a log. It can’t open your files or go online.",
+}
+# What the book shows for a chapter that does not exist, unless the client writes its own.
+MISSING_CHAPTER = """# Chapter not found
+
+There is no chapter at this address. It may have moved, or the link may be mistyped.
+
+- [Introduction](introduction.md) explains what a mod can do.
+- [Getting started](guides/getting-started.md) builds and runs a first mod.
+- [API index](reference/index.md) lists every function and type.
+"""
 # Each page template and where it is published.
 PAGES = (("index.html.in", "index.html"), ("mod.html.in", "mod/index.html"), ("mods.html.in", "mods/index.html"),
          ("benchmarks.html.in", "benchmarks/index.html"),
@@ -49,7 +95,7 @@ PAGES = (("index.html.in", "index.html"), ("mod.html.in", "mod/index.html"), ("m
 UNLISTED = {"404.html", "dashboard/index.html"}
 
 
-def build_book(repository, output, red, header):
+def build_book(repository, output, red, header, footer):
     """Build the pinned book with site-owned styling without changing its source."""
     book = repository / INPUTS["modding"]
     if not (book / "book.toml").is_file():
@@ -59,6 +105,9 @@ def build_book(repository, output, red, header):
     with tempfile.TemporaryDirectory() as temporary:
         staged = Path(temporary) / "book"
         shutil.copytree(book, staged)
+        missing = staged / "src" / "404.md"
+        if not missing.exists():
+            missing.write_text(MISSING_CHAPTER, encoding="utf-8")
         theme = staged / "theme"
         shutil.copytree(HERE / "docs-theme", theme, dirs_exist_ok=True)
         shutil.copyfile(repository / INPUTS["icon"], theme / "favicon.svg")
@@ -73,6 +122,8 @@ def build_book(repository, output, red, header):
             "MDBOOK_OUTPUT__HTML__DEFAULT_THEME": "navy",
             "MDBOOK_OUTPUT__HTML__PREFERRED_DARK_THEME": "navy",
             "MDBOOK_OUTPUT__HTML__NO_SECTION_LABEL": "true",
+            # The examples need the client's own crate, so the Rust playground cannot run them and is never contacted.
+            "MDBOOK_OUTPUT__HTML__PLAYGROUND__RUNNABLE": "false",
             "MDBOOK_OUTPUT__HTML__PRINT": '{"enable":false}',
             "MDBOOK_OUTPUT__HTML__SITE_URL": "/docs/modding/",
         })
@@ -81,19 +132,100 @@ def build_book(repository, output, red, header):
         subprocess.run([str(executable), "build", str(staged), "--dest-dir", str(destination)],
                        env=environment, check=True)
     label_chapter_links(destination)
-    frame_chapters(destination)
+    frame_chapters(destination, footer)
+    for script in destination.glob("book-*.js"):
+        # An unload handler only keeps browsers from restoring the page instantly on Back, and Chrome reports it as an error.
+        script.write_text(script.read_text(encoding="utf-8").replace("window.onunload = function() { };", ""), encoding="utf-8")
+    for script in destination.glob("searcher-*.js"):
+        # A span may not carry an ARIA name, and this one would hide the result's own words.
+        script.write_text(script.read_text(encoding="utf-8").replace("""'" aria-label="Search Result Teaser">'""", """'">'"""), encoding="utf-8")
 
 
-def frame_chapters(book):
-    """Give every chapter one h1, a skip link as its first Tab stop and the site's affiliation line after its navigation."""
+def drop_empty_columns(table):
+    """Remove a column whose every cell is empty, such as Description beside fields nobody has described."""
+    rows = re.findall(r"<tr>.*?</tr>", table[0], re.S)
+    cells = [re.findall(r"<t[hd]\b[^>]*>.*?</t[hd]>", row, re.S) for row in rows]
+    if len(rows) < 2 or len({len(row) for row in cells}) != 1:
+        return table[0]
+    empty = {at for at in range(1, len(cells[0]))
+             if not any(re.sub(r"<[^>]+>|\s", "", row[at]) for row in cells[1:])}
+    if not empty:
+        return table[0]
+    html = table[0]
+    for row, found in zip(rows, cells):
+        html = html.replace(row, "<tr>" + "".join(cell for at, cell in enumerate(found) if at not in empty) + "</tr>", 1)
+    return html
+
+
+# Where a long name in a table may break: after a separator and before a capital inside a word, but never inside a plain word.
+NAME_BREAKS = re.compile(r"(::|_|/|\.(?=\w)|,(?=\S)|&lt;|(?<=[a-z])(?=[A-Z]))(?=.)")
+# What two columns can hold side by side on the smallest phone: the letters of their longest pieces, and of a text worth reading.
+PAIR_LETTERS, PAIR_TEXT = 24, 40
+
+
+def break_names(table):
+    """Let the long names in a table break at their separators, so that no column needs a scroll bar or cuts a word."""
+    def cell(match):
+        """Mark the breaks in one cell: everywhere in its code, and in any name of 14 letters or more in its text."""
+        parts, code = re.split(r"(<[^>]+>)", match[2]), False
+        for at, part in enumerate(parts):
+            if part.startswith("<"):
+                code = part == "<code>" or code and part != "</code>"
+            elif code:
+                parts[at] = NAME_BREAKS.sub(r"\1<wbr>", part)
+            else:
+                parts[at] = re.sub(r"[\w:/.]{14,}", lambda name: NAME_BREAKS.sub(r"\1<wbr>", name[0]), part)
+        return match[1] + "".join(parts) + "</td>"
+    return re.sub(r"(<td\b[^>]*>)(.*?)</td>", cell, table, flags=re.S)
+
+
+def crowded(table):
+    """Whether a table of two columns is too wide, or its text too long, to stand side by side on a phone."""
+    rows = [re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.S) for row in re.findall(r"<tr\b.*?</tr>", table, re.S)]
+    rows = [[unescape(re.sub(r"<[^>]+>", "", cell.replace("<wbr>", " "))) for cell in row] for row in rows if len(row) == 2]
+    longest = [max((len(piece) for row in rows for piece in re.split(r"[\s-]+", row[at])), default=0) for at in (0, 1)]
+    return sum(longest) > PAIR_LETTERS or any(len(row[1]) > PAIR_TEXT for row in rows)
+
+
+def stack_table(table):
+    """
+    Prepare a table for phones, where each row becomes a block. With three or more columns every value is named after its heading.
+    Two columns only stack when they would be crowded, and then keep their heading above the blocks instead.
+    """
+    names = [re.sub(r"<[^>]+>", "", name).strip() for name in re.findall(r"<th\b[^>]*>(.*?)</th>", table, re.S)]
+    if len(names) < 2 or len(names) == 2 and not crowded(table):
+        return table
+    kind = "stack" if len(names) > 2 else "stack pair"
+
+    def named(row):
+        """Label one row's cells in order. The roles are written out because a browser drops them from a table shown as blocks."""
+        labels = iter(names)
+        def cell(match):
+            """Label one cell and hold its content together, so that a grid can place it beside the label."""
+            value = f'<div class="value">{match[1].strip()}</div>' if match[1].strip() else ""
+            return f'<td role="cell" data-label="{next(labels, "")}">{value}</td>'
+        return re.sub(r"<td\b[^>]*>(.*?)</td>", cell, row[0], flags=re.S).replace("<tr>", '<tr role="row">')
+    head, body = table.split("</thead>", 1)
+    head = head.replace("<table>", f'<table class="{kind}" role="table">').replace("<thead>", '<thead role="rowgroup">').replace("<tr>", '<tr role="row">')
+    head = re.sub(r"<th\b", '<th role="columnheader"', head)
+    return head + "</thead>" + re.sub(r"<tr>.*?</tr>", named, body, flags=re.S).replace("<tbody>", '<tbody role="rowgroup">')
+
+
+def frame_chapters(book, footer):
+    """Give every chapter one h1, a skip link as its first Tab stop and the site's affiliation line and footer after its navigation."""
     skip = '<a class="skip-to-content" href="#mdbook-content">Skip to chapter</a>'
-    foot = '<p class="book-foot">Not affiliated with Mojang or Microsoft.</p>'
+    foot = footer.replace("<p>Not affiliated", '<p class="book-foot">Not affiliated')
     for page in book.rglob("*.html"):
         html = page.read_text()
         if 'id="mdbook-content"' not in html:
             continue
         # The book's name is hidden in the site's header row; the chapter title is the page's only h1.
         html = re.sub(r'<h1 class="menu-title">(.*?)</h1>', r'<div class="menu-title">\1</div>', html, flags=re.S)
+        # The sidebar control is a label for a checkbox that carries the state, and a label may not carry ARIA names or states.
+        html = re.sub(r'(<label id="mdbook-sidebar-toggle"[^>]*?) aria-label="[^"]*" aria-controls="[^"]*"', r"\1", html)
+        html = html.replace('id="mdbook-sidebar-toggle-anchor" class="hidden"',
+                            'id="mdbook-sidebar-toggle-anchor" class="hidden" aria-label="Chapters" aria-controls="mdbook-sidebar"')
+        html = re.sub(r"<table>.*?</table>", lambda table: stack_table(break_names(drop_empty_columns(table))), html, flags=re.S)
         html = re.sub(r"(<body[^>]*>)", lambda match: match[1] + skip, html, count=1)
         start = html.find('<nav class="nav-wrapper"')
         end = html.find("</nav>", start) + len("</nav>") if start >= 0 else -1
@@ -148,7 +280,7 @@ def capability_descriptors(text):
         if kind not in {"bool", "Vec<String>"}:
             raise ValueError("unsupported grant type: " + kind)
         docs = " ".join(re.findall(r'///\s*(.*)', match.group(0)))
-        result.append({"name": name, "label": json.loads(label), "description": docs,
+        result.append({"name": name, "label": json.loads(label), "description": PERMISSIONS.get(name, docs),
                        "sensitive": sensitive == "true", "packet_only": packet_only == "true",
                        "type": "commands" if kind == "Vec<String>" else "boolean"})
     if not result or len(result) != len(re.findall(r'pub \w+:', body)):
@@ -197,8 +329,10 @@ def build(repository, output, marketplace_backend="http"):
     }
     output.mkdir(parents=True, exist_ok=True)
     header = (HERE / "site-header.html.in").read_text(encoding="utf-8")
+    footer = (HERE / "site-footer.html.in").read_text(encoding="utf-8").strip()
     for marker, value in replacements.items():
         header = header.replace(marker, value)
+        footer = footer.replace(marker, value)
     published = {}
     preview = marketplace_backend == "mock"
     for template, target in PAGES:
@@ -208,6 +342,7 @@ def build(repository, output, marketplace_backend="http"):
             "@@BENCHMARKS_CURRENT@@", ' aria-current="page"' if target.startswith("benchmarks/") else "").replace(
             "@@MARKETPLACE_LINK@@", marketplace_link(target.startswith("mods/")))
         page = (HERE / template).read_text(encoding="utf-8").replace("@@SITE_HEADER@@", page_header)
+        page = page.replace("@@SITE_FOOTER@@", footer)
         for marker, value in replacements.items():
             page = page.replace(marker, value)
         page = link_release_assets(page, config)
@@ -247,7 +382,7 @@ def build(repository, output, marketplace_backend="http"):
         if (HERE / "assets" / directory).is_dir():
             shutil.copytree(HERE / "assets" / directory, output / "assets" / directory, dirs_exist_ok=True)
     shutil.copyfile(SHARE_IMAGE, output / SHARE_IMAGE_PATH.lstrip("/"))
-    build_book(repository, output, red, header)
+    build_book(repository, output, red, header, footer)
     describe_book(output, config, published, preview)
     write_indexes(output, config, published, WARNING)
 

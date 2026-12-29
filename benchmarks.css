@@ -17,14 +17,14 @@ small { font-size: inherit; }
 .site-header { position: sticky; top: 0; z-index: 50; background: var(--ground); border-bottom-color: var(--line); }
 
 /* Pixel caps carry titles and short labels. Measured numbers never do: at these sizes the pixel 4 reads as a 9. */
-h1, .section > h2, .start, .badge, .pill, .choice-label, .quiet-key, .box-key, .foot-brand, .page-foot nav a, thead th { font-family: var(--pixel); font-weight: 400; line-height: 1; letter-spacing: 0; text-transform: uppercase; -webkit-font-smoothing: none; }
+h1, .section > h2, .start, .badge, .pill, .choice-label, .quiet-key, .box-key, thead th { font-family: var(--pixel); font-weight: 400; line-height: 1; letter-spacing: 0; text-transform: uppercase; -webkit-font-smoothing: none; }
 h1 { font-size: 48px; font-weight: 700; }
 .section > h2 { font-size: 24px; font-weight: 700; }
 .headline h2 { font: 800 28px/1.1 var(--sans); font-stretch: 108%; letter-spacing: -.02em; }
 
 .intro-row { display: flex; align-items: end; justify-content: space-between; gap: var(--space-24) var(--space-48); padding-top: var(--space-24); }
 .lead { margin-top: var(--space-12); color: var(--soft); font-size: 17px; text-wrap: pretty; }
-.intro { max-width: 76ch; margin-top: var(--space-12); color: var(--soft); text-wrap: pretty; }
+.intro { max-width: 697px; margin-top: var(--space-12); color: var(--soft); text-wrap: pretty; }
 /* The page's one filled control: an ink key that carries the menu cursor. */
 .start { display: inline-flex; flex: none; align-items: center; gap: var(--space-12); min-height: 56px; padding: 0 var(--space-16); border: 4px solid; border-image: var(--box-ink) 4 fill / 4px stretch; background: var(--ink) padding-box; color: var(--ground); font-size: 16px; text-decoration: none; }
 .start::before { content: ""; flex: none; width: 6px; height: 10px; background: var(--cinnabar-red); clip-path: polygon(0 0, 2px 0, 2px 2px, 4px 2px, 4px 4px, 6px 4px, 6px 6px, 4px 6px, 4px 8px, 2px 8px, 2px 10px, 0 10px); }
@@ -95,7 +95,7 @@ thead th small { display: block; margin-top: var(--space-4); color: var(--quiet)
 .scores .absent { color: var(--soft); }
 .absent .pill { margin-right: var(--space-12); }
 .empty { display: grid; align-content: center; justify-items: start; gap: var(--space-12); min-height: 200px; padding-bottom: var(--space-16); }
-.empty p { max-width: 64ch; color: var(--soft); }
+.empty p { max-width: 587px; color: var(--soft); }
 
 /* Status: a word, its own mark and an outline. */
 .pill { display: inline-flex; align-items: center; gap: var(--space-8); min-height: 28px; padding: 0 var(--space-8); border: 2px solid var(--line-control); color: var(--ink); font-size: 16px; white-space: nowrap; }
@@ -136,7 +136,7 @@ thead th small { display: block; margin-top: var(--space-4); color: var(--quiet)
 .rows tr[aria-current] th { padding-left: var(--space-24); }
 .rows tr[aria-current] { background: var(--raise); }
 /* Ratios, names and verdicts each keep a column of their own. */
-.lead-line { display: grid; grid-template-columns: 5ch 128px minmax(0, 1fr); gap: var(--space-8); white-space: nowrap; }
+.lead-line { display: grid; grid-template-columns: 45.83px 128px minmax(0, 1fr); gap: var(--space-8); white-space: nowrap; }
 .lead-line b { text-align: right; }
 .lead-line i { color: var(--ink); font-style: normal; }
 .scene-name { display: flex; align-items: center; min-height: var(--target); font-weight: 600; }
@@ -238,11 +238,6 @@ code { font: 400 14px/1.5 var(--mono); }
 .links { display: flex; flex-wrap: wrap; gap: 0 var(--space-32); }
 .links a { display: inline-flex; align-items: center; min-height: var(--target); font-weight: 600; }
 
-.page-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-16) var(--space-32); margin-top: var(--space-64); padding-block: var(--space-24) var(--space-40); border-top: 2px solid var(--line); color: var(--quiet); font-size: 14px; }
-.foot-brand { display: inline-flex; align-items: center; gap: var(--space-12); color: var(--ink); font-size: 16px; font-weight: 700; }
-.page-foot nav { display: flex; flex-wrap: wrap; margin-inline: calc(-1 * var(--space-12)); }
-.page-foot nav a { display: inline-flex; align-items: center; min-height: var(--target); padding: 0 var(--space-12); color: var(--soft); font-size: 16px; text-decoration: none; }
-.page-foot nav a:hover { background: var(--raise); color: var(--ink); }
 
 /* Up to 1280px each row becomes its own block, with the column's name and direction beside every value. */
 @media (max-width: 1280px) {
@@ -319,7 +314,6 @@ code { font: 400 14px/1.5 var(--mono); }
   .legend { gap: var(--space-12); }
   .legend div { display: grid; grid-template-columns: 136px minmax(0, 1fr); align-items: start; gap: var(--space-12); }
   .legend dd { margin-top: 0; }
-  .page-foot { flex-direction: column; align-items: flex-start; }
 }
 @media (max-width: 600px) {
   .notice { gap: var(--space-12); min-height: 92px; padding-block: var(--space-4); }
@@ -337,6 +331,9 @@ code { font: 400 14px/1.5 var(--mono); }
   .headline h2 { font-size: 22px; }
   .headline-head { margin-bottom: var(--space-4); }
   .verdict { margin: 0; line-height: 1.35; }
+  /* It comes before the table in the page and stands under it here, so it waits for what follows the panel to arrive. Shown sooner,
+     it would be pushed off the screen on a slow connection. */
+  .headline:not(:has(+ *)) .about { visibility: hidden; }
   .about { order: 3; padding-block: var(--space-12); border-top: 2px solid var(--line); font-size: 14px; }
   .scores { margin-top: var(--space-8); }
   .scores tbody tr { grid-template-areas: "name speedup" "fps fps" "low median" "p99 flight"; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8) var(--space-16); }
@@ -356,6 +353,7 @@ code { font: 400 14px/1.5 var(--mono); }
 @media (max-width: 360px) {
   .pill { gap: var(--space-4); padding-inline: var(--space-4); }
   .compared tbody tr { gap: var(--space-4) var(--space-8); }
+  .compared .compare .lead-line { gap: var(--space-4); }
   .value { gap: var(--space-4); }
   .scores .cell-speedup { white-space: normal; }
   .digest { gap: var(--space-4); }

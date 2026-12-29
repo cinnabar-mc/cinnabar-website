@@ -1,0 +1,5 @@
+<footer class="site-foot">
+    <span class="foot-brand"><img src="@@FAVICON@@" alt="" width="24" height="24">Cinnabar</span>
+    <nav aria-label="Footer"><a href="/#platforms">Download</a><a href="/mods/">Marketplace</a><a href="/benchmarks/">Benchmarks</a><a href="/mod/">Official Mod</a><a href="/docs/modding/">Docs</a><a href="@@REPOSITORY_URL@@">GitHub</a><a href="https://discord.gg/MeEz7BEHcM">Discord</a></nav>
+    <p>Not affiliated with Mojang or Microsoft.</p>
+  </footer>

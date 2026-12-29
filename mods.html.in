@@ -10,18 +10,20 @@
   <meta name="theme-color" content="#0b0708">
   <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/silkscreen-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/silkscreen-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/marketplace.css">
   <style>@@SITE_HEADER_STYLES@@</style>
+  <script>/* Every screen but the catalogue and the library opens with the short heading, before anything is drawn. */ { const screen = /^#\/?(mod|submit|mine|staff)\b/.exec(location.hash); if (screen) document.documentElement.dataset.compact = screen[1]; }</script>
 </head>
 <body>
-  <a class="skip-link" href="#app">Skip to marketplace</a>
+  <a class="skip-to-content" href="#app">Skip to marketplace</a>
   @@SITE_HEADER@@
   <div class="shell">
     <div class="market-heading">
       <div class="scene market-scene" aria-hidden="true">
-        <canvas class="scene-canvas" data-scene="surface" data-ore="right" data-parallax="off" data-still width="320" height="90"></canvas>
+        <canvas class="scene-canvas" data-scene="surface" data-ore="right" data-parallax="off" data-still data-band width="320" height="90"></canvas>
       </div>
-      <div><h1>Mods</h1><p>Mods for Cinnabar.</p></div>
+      <div><h1>Mods</h1><p>Community mods. Check what each can access before you add it.</p></div>
       <div class="account" id="account"></div>
     </div>
     <div class="preview-note" id="preview-note" hidden><p><strong>Design preview</strong> · Sample mods and accounts. Nothing is installed.</p><button type="button" id="reset-preview" class="quiet">Reset</button></div>
@@ -29,8 +31,8 @@
     <main id="app" tabindex="-1"><p class="empty" role="status">Loading marketplace…</p></main>
     <noscript><p class="notice">Enable JavaScript to browse the marketplace. Client downloads remain available on the home page.</p></noscript>
     <p id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
-    <footer class="market-footer"><span>Cinnabar community mods</span><a href="/docs/modding/">Create a mod</a></footer>
   </div>
+  @@SITE_FOOTER@@
   <dialog id="signin-dialog" aria-labelledby="signin-title">
     <div class="row between"><h2 id="signin-title">Choose a preview account</h2><button type="button" data-close class="quiet" aria-label="Close account chooser">Close</button></div>
     <p class="muted">Sample accounts demonstrate player, creator and staff workflows. Real Google sign-in is provided by the API in live mode.</p>

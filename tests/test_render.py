@@ -248,7 +248,7 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(copy[:4] + copy[8:12], b"RIFFWEBP")
             self.assertLess(len(copy), full / 8)
         srcset = ", ".join(f"/title-{width}.webp {width}w" for width in RENDER.TITLE_WIDTHS)
-        for route, count in (("index.html", 2), ("mod/index.html", 2)):
+        for route, count in (("index.html", 2), ("mod/index.html", 1)):
             html = (self.output / route).read_text(encoding="utf-8")
             page = Page()
             page.feed(html)
@@ -497,6 +497,60 @@ class RenderTests(unittest.TestCase):
         RENDER.build(self.repository, self.output)
         self.assertFalse(stale.exists())
 
+    def test_every_page_ends_with_the_same_footer(self):
+        """Close all eight kinds of page with one footer, and give a missing chapter ways back."""
+        RENDER.build(self.repository, self.output)
+        for route in ("index.html", "mod/index.html", "mods/index.html", "benchmarks/index.html", "dashboard/index.html", "404.html",
+                      "docs/modding/index.html", "docs/modding/guides/getting-started.html"):
+            html = (self.output / route).read_text(encoding="utf-8")
+            self.assertEqual(html.count('class="site-foot"'), 1, route)
+            self.assertEqual(html.count("Not affiliated with Mojang or Microsoft.</p>"), 1, route)
+            page = Page()
+            page.feed(html)
+            links = [attrs["href"] for tag, attrs, parents in page.elements
+                     if tag == "a" and any(values.get("class") == "site-foot" for _, values in parents)]
+            self.assertEqual(links, ["/#platforms", "/mods/", "/benchmarks/", "/mod/", "/docs/modding/",
+                                     "https://github.com/" + self.config["repository"], "https://discord.gg/MeEz7BEHcM"], route)
+        missing = (self.output / "docs/modding/404.html").read_text(encoding="utf-8")
+        self.assertIn("Chapter not found", missing)
+        self.assertNotIn("This URL is invalid", missing)
+        for script in (self.output / "docs/modding").glob("*.js"):
+            self.assertNotIn("window.onunload", script.read_text(encoding="utf-8"), script.name)
+
+    def test_book_tables_drop_columns_that_hold_nothing(self):
+        """Hide a column only when no row fills it, and leave every other table as mdBook wrote it."""
+        def tidy(html):
+            """Run the renderer's own pass over one table."""
+            return re.sub(r"<table>.*?</table>", RENDER.drop_empty_columns, html, flags=re.S)
+        row = "<tr><td>{}</td><td>{}</td><td>{}</td></tr>".format
+        head = "<table><thead><tr><th>Member</th><th>Type</th><th>Description</th></tr></thead><tbody>"
+        end = "</tbody></table>"
+        self.assertEqual(tidy(head + row("width", "f32", "") + row("height", "f32", " ") + end),
+                         "<table><thead><tr><th>Member</th><th>Type</th></tr></thead><tbody>"
+                         "<tr><td>width</td><td>f32</td></tr><tr><td>height</td><td>f32</td></tr></tbody></table>")
+        for kept in (head + row("width", "f32", "") + row("height", "f32", "In pixels") + end, head + end,
+                     head + row("", "f32", "First") + end, head + "<tr><td>one</td></tr>" + end):
+            self.assertEqual(tidy(kept), kept)
+
+    def test_book_tables_are_prepared_for_phones(self):
+        """Stack wide and crowded tables with their labels, leave short pairs alone, and break names only at their separators."""
+        def table(names, *rows):
+            """Write a table the way mdBook does."""
+            head = "".join(f"<th>{name}</th>" for name in names)
+            body = "".join("<tr>" + "".join(f"<td>{cell}</td>" for cell in row) + "</tr>" for row in rows)
+            return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+        short = table(("Member", "Type"), ("<code>width</code>", "<code>f32</code>"))
+        self.assertEqual(RENDER.stack_table(short), short)
+        crowded = RENDER.stack_table(table(("Field", "Meaning"), ("<code>held</code>", "Whether the key was down when this frame began, in seconds")))
+        self.assertIn('<table class="stack pair" role="table">', crowded)
+        wide = RENDER.stack_table(table(("Grant", "Label", "Admits"), ("<code>hud</code>", "HUD", "")))
+        self.assertIn('<td role="cell" data-label="Label"><div class="value">HUD</div></td><td role="cell" data-label="Admits"></td>', wide)
+        named = RENDER.break_names(table(("Name", "Type"), ("<code>mod_api::MAX/readFrame.now</code>", "<code>list&lt;u8&gt;</code> and prose_here")))
+        self.assertIn("<code>mod_<wbr>api::<wbr>MAX/<wbr>read<wbr>Frame.<wbr>now</code>", named)
+        self.assertIn("<code>list&lt;<wbr>u8&gt;</code> and prose_here", named)
+        plain = RENDER.break_names(table(("Name", "Note"), ("a", 'Up to MAX_CONTROL_KEYS, see <a href="controls_and_bindings.html">it</a>')))
+        self.assertIn('Up to MAX_<wbr>CONTROL_<wbr>KEYS, see <a href="controls_and_bindings.html">it</a>', plain)
+
     def test_missing_upstream_book_fails_instead_of_publishing_a_fixture(self):
         """Keep test documentation out of normal builds when the input is missing."""
         shutil.rmtree(self.repository / RENDER.INPUTS["modding"])
@@ -541,6 +595,9 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(len(descriptors), 1)
         self.assertEqual(descriptors[0]["name"], "packets")
         self.assertTrue(descriptors[0]["packet_only"])
+        self.assertEqual(descriptors[0]["description"], RENDER.PERMISSIONS["packets"])
+        # A permission the site has no words for yet keeps the client's.
+        self.assertEqual(RENDER.capability_descriptors(text.replace("packets", "newcomer"))[0]["description"], "Packet authority.")
         with self.assertRaisesRegex(ValueError, "unsupported grant type"):
             RENDER.capability_descriptors(text.replace("bool", "u64"))
 
@@ -553,6 +610,7 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(config["marketplace"], {"backend": "http", "api_url": "https://fixture-api.invalid/v1"})
         caps = (self.output / "marketplace-capabilities.js").read_text(encoding="utf-8")
         self.assertIn('"label": "Fixture HUD"', caps)
+        self.assertIn(json.dumps(RENDER.PERMISSIONS["hud"]), caps)
         page = (self.output / "mods/index.html").read_text(encoding="utf-8")
         self.assertNotIn("@@", page)
         self.assertIn('id="preview-note"', page)

@@ -36,6 +36,25 @@
     return h('button', { type: 'button', class: className, 'data-focus-key': key, onclick: action }, label);
   }
 
+  /**
+   * Build a table whose rows become labelled blocks on a phone, so no column runs off the screen. Its roles are written out
+   * because a browser drops them from a table that is laid out as blocks.
+   */
+  function table(labels, rows, className = '') {
+    const blank = cell => cell === null || cell === undefined || cell === false || cell === '';
+    return h('div', { class: 'table-wrap' }, h('table', { role: 'table', class: className || null },
+      h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, labels.map(label => h('th', { role: 'columnheader', scope: 'col' }, label)))),
+      h('tbody', { role: 'rowgroup' }, rows.map(cells => h('tr', { role: 'row' }, cells.map((cell, at) =>
+        h('td', { role: 'cell', 'data-label': labels[at], class: blank(cell) ? 'blank' : null }, cell)))))));
+  }
+
+  const clock = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+  /** Write a time the one way the site writes them: 20 Dec 2026, 14:05 UTC. */
+  function when(at) {
+    const date = new Date(at);
+    return Number.isNaN(date.getTime()) ? null : h('time', { datetime: date.toISOString() }, clock.format(date) + ' UTC');
+  }
+
   /** Whether an account may open the dashboard. The API checks every request again. */
   function canOpenDashboard(account) {
     return window.CinnabarMarket.atLeast(account, 'admin') && !account.suspended;
@@ -52,5 +71,5 @@
     if (link) link.hidden = !shown;
   }
 
-  window.CinnabarPage = { safeStorage, connect, h, button, canOpenDashboard, showDashboardTab };
+  window.CinnabarPage = { safeStorage, connect, h, button, table, when, canOpenDashboard, showDashboardTab };
 })();

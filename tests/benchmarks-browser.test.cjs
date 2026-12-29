@@ -58,7 +58,8 @@ async function open(t, {body, search = '', delay = 0}, viewport) {
   const answer = {body}, errors = [];
   page.setDefaultTimeout(10000);
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => { window.shift = 0; new PerformanceObserver(list => { for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.shift += entry.value; }).observe({type: 'layout-shift', buffered: true}); });
+  await page.addInitScript(() => { window.shift = 0; window.moved = []; new PerformanceObserver(list => { for (const entry of list.getEntries()) if (!entry.hadRecentInput) { window.shift += entry.value;
+    window.moved.push(entry.value.toFixed(4) + ' ' + entry.sources.map(({node, previousRect: from, currentRect: to}) => `${node?.id || node?.className || node?.nodeName} ${Math.round(from.y)}+${Math.round(from.height)} to ${Math.round(to.y)}+${Math.round(to.height)}`).join(', ')); } }).observe({type: 'layout-shift', buffered: true}); });
   await page.route(url => url.origin !== origin, async route => {
     await new Promise(resolve => setTimeout(resolve, delay));
     return answer.body ? route.fulfill({status: 200, headers: {'access-control-allow-origin': '*'}, json: answer.body}) : route.abort();
@@ -112,7 +113,8 @@ async function problems(page) {
   });
 }
 
-test('every state is accessible, fits and keeps 48px targets at every width', {timeout: 120000}, async t => {
+// CI needs about 100 seconds for this on its own, and more beside the other browser file.
+test('every state is accessible, fits and keeps 48px targets at every width', {timeout: 300000}, async t => {
   const jobs = Object.entries(STATES), wrong = {};
   await Promise.all(Array.from({length: 6}, async () => {
     for (let job; (job = jobs.shift());) {
@@ -120,6 +122,8 @@ test('every state is accessible, fits and keeps 48px targets at every width', {t
       if (!page) return;
       for (const width of WIDTHS) {
         await page.setViewportSize({width, height: width < 600 ? 844 : 900});
+        // Crossing 600px redraws the page, which must not close the drawers in the middle of the checks.
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
         const found = await problems(page);
         if (Object.keys(found).length) wrong[`${name} ${width}`] = found;
       }
@@ -136,8 +140,9 @@ test('results that arrive late barely move the page', {timeout: 60000}, async t 
     const page = await open(t, {...STATES[name], delay: 400}, size);
     if (!page) return;
     await page.waitForTimeout(300);
-    const shift = await page.evaluate(() => window.shift);
-    if (shift >= .05) shifts[`${name} ${size.width}`] = shift;
+    const {shift, moved} = await page.evaluate(() => ({shift: window.shift, moved: window.moved}));
+    // What moved, and from where to where, because a rare shift on a busy machine is hard to see again.
+    if (shift >= .05) shifts[`${name} ${size.width}`] = [shift, ...moved];
     await page.done();
   })));
   assert.deepEqual(shifts, {});

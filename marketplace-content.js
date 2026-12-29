@@ -72,7 +72,7 @@
     if (version.pulled) return { label: 'Pulled', tone: 'error' };
     if (version.status === 'approved') return { label: version.publication === 'automatic' ? 'Published automatically' : 'Published after review', tone: 'good' };
     if (version.status === 'rejected') return { label: 'Rejected', tone: 'error' };
-    if (version.status === 'changes') return { label: 'Changes requested', tone: 'warning' };
+    if (version.status === 'changes') return { label: 'Changes requested', tone: 'changes' };
     if (version.publication) return { label: 'Publication pending', tone: 'warning' };
     return { label: 'Awaiting staff review', tone: 'warning' };
   }

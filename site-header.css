@@ -4,11 +4,22 @@
 @font-face { font-family: "Silkscreen"; font-weight: 700; font-display: swap; src: url("/assets/fonts/silkscreen-latin-700-normal.woff2") format("woff2"); }
 @font-face { font-family: "Archivo"; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url("/assets/fonts/archivo-latin-wdth-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("/assets/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+/* Until those files arrive, fonts most devices have stand in at the same widths, so the swap barely moves a word. Each size is the
+   average width of the real font divided by that of its stand-in: Arial and its lookalikes, then DejaVu Sans and Verdana. */
+@font-face { font-family: "Archivo Fallback"; font-weight: 100 699; font-stretch: 62% 104%; src: local("Arial"), local("Liberation Sans"), local("Helvetica"), local("Roboto"); size-adjust: 98.3%; ascent-override: 89.3%; descent-override: 21.4%; line-gap-override: 0%; unicode-range: U+20-7E; }
+@font-face { font-family: "Archivo Fallback"; font-weight: 700 900; font-stretch: 62% 104%; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Helvetica Bold"), local("Roboto Bold"); size-adjust: 97.8%; ascent-override: 89.8%; descent-override: 21.5%; line-gap-override: 0%; unicode-range: U+20-7E; }
+@font-face { font-family: "Archivo Fallback"; font-weight: 700 900; font-stretch: 105% 125%; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Helvetica Bold"), local("Roboto Bold"); size-adjust: 110.9%; ascent-override: 79.2%; descent-override: 18.9%; line-gap-override: 0%; unicode-range: U+20-7E; }
+@font-face { font-family: "Archivo Fallback Wide"; font-weight: 100 699; font-stretch: 62% 104%; src: local("DejaVu Sans"), local("Verdana"); size-adjust: 85.9%; ascent-override: 102.2%; descent-override: 24.4%; line-gap-override: 0%; unicode-range: U+20-7E; }
+@font-face { font-family: "Archivo Fallback Wide"; font-weight: 700 900; font-stretch: 62% 104%; src: local("DejaVu Sans Bold"), local("Verdana Bold"), local("Verdana-Bold"); size-adjust: 81.9%; ascent-override: 107.2%; descent-override: 25.6%; line-gap-override: 0%; unicode-range: U+20-7E; }
+@font-face { font-family: "Archivo Fallback Wide"; font-weight: 700 900; font-stretch: 105% 125%; src: local("DejaVu Sans Bold"), local("Verdana Bold"), local("Verdana-Bold"); size-adjust: 92.9%; ascent-override: 94.5%; descent-override: 22.6%; line-gap-override: 0%; unicode-range: U+20-7E; }
+@font-face { font-family: "Silkscreen Fallback"; font-weight: 400; src: local("Courier New"), local("Menlo"), local("Liberation Mono"), local("DejaVu Sans Mono"), local("Roboto Mono"), local("Droid Sans Mono"); size-adjust: 116.2%; ascent-override: 88.6%; descent-override: 21.5%; line-gap-override: 0%; unicode-range: U+20-7E; }
+@font-face { font-family: "Silkscreen Fallback"; font-weight: 700; src: local("Courier New"), local("Menlo"), local("Liberation Mono"), local("DejaVu Sans Mono"), local("Roboto Mono"), local("Droid Sans Mono"); size-adjust: 134.5%; ascent-override: 76.6%; descent-override: 18.6%; line-gap-override: 0%; unicode-range: U+20-7E; }
+@font-face { font-family: "JetBrains Mono Fallback"; src: local("Courier New"), local("Menlo"), local("Liberation Mono"), local("DejaVu Sans Mono"), local("Roboto Mono"), local("Droid Sans Mono"); size-adjust: 99.7%; ascent-override: 102.3%; descent-override: 30.1%; line-gap-override: 0%; unicode-range: U+20-7E; }
 
 :root {
-  --sans: "Archivo", system-ui, sans-serif;
-  --pixel: "Silkscreen", ui-monospace, monospace;
-  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --sans: "Archivo", "Archivo Fallback", "Archivo Fallback Wide", system-ui, sans-serif;
+  --pixel: "Silkscreen", "Silkscreen Fallback", ui-monospace, monospace;
+  --mono: "JetBrains Mono", "JetBrains Mono Fallback", ui-monospace, monospace;
   /* Phosphor black and the warm raised surfaces of a cabinet at night. */
   --ground: #0b0708;
   --raise: #151011;
@@ -37,6 +48,22 @@
   --press-wash: #ffffff0a;
   --backdrop: #0b0708d9;
   --scanline: #00000052;
+  --scan-gap: #0000002e;
+  /* Labels on red, the underline of a quiet link over the scene, the dashed rule under the score line and the dark of a screen. */
+  --on-red: #ffffff;
+  --link-rule: #ffffff4d;
+  --hud-rule: #ffffff1f;
+  --screen: #000000;
+  /* The shadow the logotype casts and the one under a layer that floats. */
+  --logo-shade: #000000b3;
+  --float-shade: #000000cc;
+  /* Text in the book, and code there and in the marketplace. */
+  --book-ink: #ece8e2;
+  --code-ink: #e6e1da;
+  --syntax-comment: #a39d96;
+  --syntax-string: #dcc9a3;
+  --syntax-number: #efb7a4;
+  --syntax-type: #c9c3bb;
   --gutter: clamp(16px, 4vw, 64px);
   --page: 1360px;
   /* The spacing scale, and the tap target for pages that people mostly read on a phone. */
@@ -68,8 +95,11 @@
   --box-ink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23f6eee7' d='M4 2h4v8H4zM2 4h8v4H2z'/%3E%3Cpath fill='%23f6eee7' d='M4 0h4v2H4zM4 10h4v2H4zM0 4h2v4H0zM10 4h2v4h-2zM2 2h2v2H2zM8 2h2v2H8zM2 8h2v2H2zM8 8h2v2H8z'/%3E%3C/svg%3E");
 }
 
+/* Figures share one width on every page, so counts, versions and dates line up and never jitter as they refresh.
+   The font shorthand resets this, so every element asks for it. */
+*, ::before, ::after { font-variant-numeric: tabular-nums !important; }
 html { scrollbar-color: var(--line-strong) var(--ground); scroll-padding-top: calc(var(--site-header-height) + 24px); }
-::selection { background: var(--red-press); color: #fff; }
+::selection { background: var(--red-press); color: var(--on-red); }
 input, textarea { caret-color: var(--red-line); }
 
 /* The first Tab stop on every page jumps past the header. It stays off screen until it takes focus. */
@@ -79,7 +109,7 @@ input, textarea { caret-color: var(--red-line); }
 /* Header: the cabinet's marquee strip. The brand and nav are pixel caps; the current page carries the menu cursor. */
 .site-header { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: var(--site-header-height); padding-inline: var(--gutter); border-bottom: 2px solid transparent; }
 .site-header a { box-sizing: border-box; transition: color .12s steps(2, end), background-color .12s steps(2, end); }
-.site-header .brand-home { display: inline-flex; align-items: center; gap: 10px; min-height: var(--target); padding-right: 4px; color: var(--ink); font: 700 16px/1 var(--pixel); letter-spacing: 0; text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; }
+.site-header .brand-home { display: inline-flex; align-items: center; gap: 10px; min-width: var(--target); min-height: var(--target); padding-right: 4px; color: var(--ink); font: 700 16px/1 var(--pixel); letter-spacing: 0; text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; }
 .site-header .brand-home img { width: 28px; height: 28px; }
 .site-header .socials { display: flex; align-items: center; gap: 4px; margin-right: -12px; }
 .site-header .socials a { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target); padding: 0 12px; color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; white-space: nowrap; -webkit-font-smoothing: none; }
@@ -100,7 +130,7 @@ input, textarea { caret-color: var(--red-line); }
 @supports not (animation-timeline: scroll()) { .site .site-header { background: var(--ground); border-bottom-color: var(--line); } }
 
 /* The power-up: a red pixel key with a 2px dark rim, a one-pixel gold edge on top and a pressed-in shade below. */
-.cta, a.download { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 56px; padding: 0 24px 4px; border: 0; border-radius: 0; background: none; color: #fff; font: 400 16px/1 var(--pixel); letter-spacing: 0; text-transform: uppercase; text-decoration: none; text-shadow: 0 2px var(--red-deep); cursor: pointer; -webkit-font-smoothing: none; }
+.cta, a.download { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 56px; padding: 0 24px 4px; border: 0; border-radius: 0; background: none; color: var(--on-red); font: 400 16px/1 var(--pixel); letter-spacing: 0; text-transform: uppercase; text-decoration: none; text-shadow: 0 2px var(--red-deep); cursor: pointer; -webkit-font-smoothing: none; }
 .cta::before, a.download::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--rim); clip-path: var(--step-2); }
 .cta::after, a.download::after { content: ""; position: absolute; inset: 2px; z-index: -1; background: var(--cinnabar-red); box-shadow: inset 0 2px var(--gold), inset 0 4px color-mix(in oklab, var(--cinnabar-red) 70%, var(--gold)), inset 0 -4px var(--red-press); clip-path: var(--step-1); }
 .cta svg, a.download svg { width: 16px; height: 16px; flex: none; fill: currentColor; filter: drop-shadow(0 2px var(--red-deep)); }
@@ -122,6 +152,26 @@ input, textarea { caret-color: var(--red-line); }
 }
 .nav-short { display: none; }
 
+/* The footer every page ends with. */
+.site-foot { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-32); width: min(100% - 2 * var(--gutter), var(--page)); margin: var(--space-64) auto 0; padding-block: var(--space-16) var(--space-32); border-top: 2px solid var(--line); color: var(--quiet); font: 400 14px/1.5 var(--sans); text-align: left; }
+.site-foot p { margin: 0; }
+.site-foot .foot-brand { display: inline-flex; align-items: center; gap: var(--space-12); color: var(--ink); font: 700 16px/1 var(--pixel); text-transform: uppercase; -webkit-font-smoothing: none; }
+.site-foot nav { display: flex; flex-wrap: wrap; margin-inline: calc(-1 * var(--space-12)); }
+.site-foot nav a { display: inline-flex; align-items: center; min-width: var(--target); min-height: var(--target); padding: 0 var(--space-12); color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; }
+.site-foot nav a:hover { background: var(--hover-wash); color: var(--ink); }
+.site-foot nav a:active { background: var(--press-wash); }
+.site-foot nav a:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (max-width: 1360px) {
+  .site-foot nav { order: 3; flex-basis: 100%; }
+}
+@media (min-width: 600px) and (max-width: 900px) {
+  /* Two fixed lines, so a font that arrives late never sends a link to the other one. */
+  .site-foot nav { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; }
+}
+
+/* A count or a version inside a line of pixel caps. The pixel 4 reads as a 9, so its digits are always in the grotesk. */
+.figure { font-family: var(--sans); font-weight: 700; letter-spacing: 0; text-transform: none; -webkit-font-smoothing: antialiased; }
+
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Split download: the start key and its mode-select key, two separate keys on one panel. */
@@ -133,7 +183,7 @@ input, textarea { caret-color: var(--red-line); }
 #channel-toggle[aria-expanded="true"] svg { transform: scaleY(-1); }
 
 /* Mode select: the channel menu reads like a cabinet's mode screen, with a cursor on the focused row and a lit pixel on the chosen one. */
-.channel-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 5; width: 340px; max-width: calc(100vw - 2 * var(--gutter)); padding: 4px; border: 4px solid; border-image: var(--box) 4 fill / 4px stretch; text-align: left; filter: drop-shadow(0 18px 24px #000c); }
+.channel-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 5; width: 340px; max-width: calc(100vw - 2 * var(--gutter)); padding: 4px; border: 4px solid; border-image: var(--box) 4 fill / 4px stretch; text-align: left; filter: drop-shadow(0 18px 24px var(--float-shade)); }
 .channel-menu[hidden] { display: none; }
 .channel-option { position: relative; display: block; width: 100%; min-height: 60px; padding: 12px 12px 12px 48px; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: 400 16px/1 var(--pixel); text-align: left; text-transform: uppercase; -webkit-font-smoothing: none; }
 .channel-option:hover, .channel-option:focus-visible { background: var(--raise-2); }
@@ -151,7 +201,7 @@ input, textarea { caret-color: var(--red-line); }
   .site-header .nav-short { display: inline; }
 }
 @media (max-width: 660px) {
-  .site-header .brand-home { min-width: var(--target); padding-right: 0; }
+  .site-header .brand-home { padding-right: 0; }
   .site-header .brand-home span { display: none; }
 }
 @media (max-width: 560px) {

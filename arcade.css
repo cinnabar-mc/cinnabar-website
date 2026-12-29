@@ -4,17 +4,17 @@
 .scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--ground); }
 .scene canvas { position: absolute; left: 0; top: 0; image-rendering: crisp-edges; image-rendering: pixelated; }
 .scene-bloom { mix-blend-mode: screen; opacity: .6; }
-.scene-crt { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(to bottom, #0000 0 calc(var(--px, 4px) - 1px), var(--scanline) calc(var(--px, 4px) - 1px) var(--px, 4px)); }
+.scene-crt { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--px, 4px) - 1px), var(--scanline) calc(var(--px, 4px) - 1px) var(--px, 4px)); }
 :root[data-fx="off"] .scene-bloom, :root[data-fx="off"] .scene-crt { display: none; }
 
 /* The effects switch: scanlines, bloom and the moving scene. */
-.fx-toggle { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; -webkit-font-smoothing: none; }
+.fx-toggle { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border: 0; background: none; color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; -webkit-font-smoothing: none; }
 .fx-toggle:hover { background: var(--hover-wash); color: var(--ink); }
 .fx-switch { position: relative; width: 28px; height: 16px; background: var(--line-strong); clip-path: var(--step-1); }
 .fx-switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 8px; height: 8px; background: var(--quiet); }
 .fx-toggle[aria-pressed="true"] .fx-switch { background: var(--red-press); }
 .fx-toggle[aria-pressed="true"] .fx-switch::after { left: 16px; background: var(--ink); }
-.fx-state { min-width: 3ch; text-align: left; }
+.fx-state { min-width: 36px; text-align: left; }
 
 /* The attract-mode WARNING screen: legible prose in a red pixel frame. It never blinks. */
 .warning { position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px 28px; align-items: start; width: min(100%, 840px); padding: 22px 28px 24px; text-align: left; }

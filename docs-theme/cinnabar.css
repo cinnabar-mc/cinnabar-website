@@ -4,7 +4,9 @@
     --mono-font: var(--mono);
     --cinnabar-red: @@RED@@;
     --color-scheme: dark;
-    --content-max-width: 64ch;
+    /* Tables and code use the whole column; prose keeps a shorter line inside it. */
+    --content-max-width: 760px;
+    --measure: 600px;
     --sidebar-target-width: 288px;
     --sidebar-resize-indicator-width: 6px;
     --menu-bar-height: 44px;
@@ -12,7 +14,7 @@
     --code-font-size: .875em;
     --bg: var(--ground);
     /* Book Ink: the reading column's body text, one step calmer than Ink. */
-    --fg: #ece8e2;
+    --fg: var(--book-ink);
     --sidebar-bg: var(--ground);
     --sidebar-fg: var(--soft);
     --sidebar-active: var(--ink);
@@ -53,7 +55,7 @@
 
 html, body { font-family: var(--main-font); -webkit-font-smoothing: antialiased; }
 body { font-size: 17px; }
-a:focus-visible, button:focus-visible, label:focus-visible, input:focus-visible, pre:focus-visible, .table-wrapper:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 0; }
+a:focus-visible, button:focus-visible, label:focus-visible, input:focus-visible, pre:focus-visible, code:focus-visible, .table-wrapper:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 0; }
 
 /* A fixed full-width header carries the brand, the native sidebar and search controls, and the navigation. */
 .page { margin-block-start: 0; padding: 0 var(--page-padding); }
@@ -61,7 +63,7 @@ a:focus-visible, button:focus-visible, label:focus-visible, input:focus-visible,
 .site-header { position: fixed; inset: 0 0 auto; z-index: 200; background: var(--ground); border-bottom-color: var(--line); }
 html .page #mdbook-menu-bar { position: fixed; top: 0 !important; left: calc(var(--gutter) + 156px); z-index: 201; display: flex; align-items: center; width: auto; height: var(--site-header-height); margin: 0; border: 0; background: transparent; }
 #mdbook-menu-bar .left-buttons { display: flex; align-items: center; gap: 8px; margin: 0; }
-#mdbook-menu-bar .icon-button { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 0; color: var(--soft); line-height: 1; transition: color .15s ease-out, background-color .15s ease-out, border-color .15s ease-out, transform .08s steps(1, end); }
+#mdbook-menu-bar .icon-button { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border-radius: 0; color: var(--soft); line-height: 1; transition: color .15s ease-out, background-color .15s ease-out, border-color .15s ease-out, transform .08s steps(1, end); }
 #mdbook-menu-bar .icon-button:hover { background: var(--hover-wash); color: var(--ink); }
 #mdbook-menu-bar .icon-button:active { background: var(--press-wash); transform: translateY(1px); }
 #mdbook-menu-bar .fa-svg { padding: 0; line-height: 1; font-size: 16px; }
@@ -70,10 +72,10 @@ html .page #mdbook-menu-bar { position: fixed; top: 0 !important; left: calc(var
 
 /* Wide headers draw the search toggle as a field with its shortcut. */
 @media (min-width: 1000px) {
-    #mdbook-menu-bar #mdbook-search-toggle { justify-content: flex-start; gap: 10px; width: 264px; height: 44px; padding: 0 8px 0 12px; border: 1px solid var(--line-strong); background: var(--raise); color: var(--quiet); }
+    #mdbook-menu-bar #mdbook-search-toggle { justify-content: flex-start; gap: 10px; width: 264px; height: 48px; padding: 0 8px 0 12px; border: 1px solid var(--line-control); background: var(--raise); color: var(--quiet); }
     #mdbook-menu-bar #mdbook-search-toggle:hover { border-color: var(--quiet); background: var(--raise); color: var(--soft); }
     #mdbook-menu-bar #mdbook-search-toggle::before { content: "Search"; order: 1; font: 400 15px/1 var(--sans); }
-    #mdbook-menu-bar #mdbook-search-toggle::after { content: "/"; order: 2; display: grid; place-items: center; width: 22px; height: 22px; margin-left: auto; border: 1px solid var(--line-strong); border-radius: 0; font: 400 12px/1 var(--mono); }
+    #mdbook-menu-bar #mdbook-search-toggle::after { content: "/"; order: 2; display: grid; place-items: center; width: 22px; height: 22px; margin-left: auto; border: 1px solid var(--line-control); border-radius: 0; font: 400 12px/1 var(--mono); }
 }
 
 /* Sidebar. */
@@ -85,21 +87,23 @@ html .page #mdbook-menu-bar { position: fixed; top: 0 !important; left: calc(var
 .chapter li.part-title { margin: 28px 10px 8px; color: var(--ink); font: 700 14px/1.3 var(--sans); }
 .chapter li.part-title:first-child { margin-top: 0; }
 .chapter-link-wrapper { display: flex; }
-.chapter li a { position: relative; display: block; flex: 1; padding: 7px 10px; border-radius: 0; line-height: 1.35; transition: background-color .12s ease-out, color .12s ease-out; }
+.chapter li a { box-sizing: border-box; position: relative; display: flex; flex: 1; align-items: center; min-height: 44px; padding: 4px 24px 4px 10px; border-radius: 0; line-height: 1.35; transition: background-color .12s ease-out, color .12s ease-out; }
 .chapter li a:hover { background: var(--raise); }
 .chapter li a:active { background: var(--raise-2); }
 .chapter li a.active { background: var(--raise-2); font-weight: 500; }
 .chapter li > span > a.active::after { content: ""; position: absolute; top: 50%; right: 10px; width: 6px; height: 6px; margin-top: -3px; border-radius: 0; background: var(--red-line); }
 .chapter a.current-header { background: transparent; }
 .on-this-page { margin: 4px 0 8px 14px; padding-left: 4px; border-inline-start: 1px solid var(--line); font-size: 14px; }
-.on-this-page li a { padding-block: 5px; }
+.on-this-page li a { padding-block: 4px; }
 .spacer { height: 1px; margin: 16px 10px; }
 .section { padding-inline-start: 14px; }
 
 /* Reading column. */
-.content { padding: 56px 0 64px; overflow-y: visible; font-size: 16px; line-height: 1.65; }
+.content { padding: 40px 0 0; overflow-y: visible; font-size: 16px; line-height: 1.65; }
 .content main { max-width: var(--content-max-width); color: var(--fg); }
 .content p, .content ol, .content ul { line-height: 1.68; }
+.content main > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5) { max-width: var(--measure); }
+.content main > h2 { max-width: none; }
 .content p, .content li { text-wrap: pretty; }
 .content li { margin-block: 6px; }
 .content li::marker { color: var(--quiet); }
@@ -108,8 +112,8 @@ h1:target::before, h2:target::before, h3:target::before, h4:target::before, h5:t
 .content h1, .content h2, .content h3, .content h4, .content h5 { color: var(--ink); font-family: var(--sans); text-wrap: balance; }
 .content h1 { margin: 0 0 16px; font-size: clamp(30px, 2.8vw, 38px); font-weight: 700; line-height: 1.08; letter-spacing: -.032em; }
 .content h1 + p { color: var(--soft); font-size: 17px; line-height: 1.55; }
-.content h2 { margin-block: 56px 16px; padding-top: 40px; border-top: 1px solid var(--line); font-size: 24px; font-weight: 700; line-height: 1.18; letter-spacing: -.022em; }
-.content h3 { margin-block: 40px 12px; font-size: 18px; font-weight: 700; line-height: 1.25; letter-spacing: -.014em; }
+.content h2 { margin-block: 48px 12px; padding-top: 32px; border-top: 1px solid var(--line); font-size: 24px; font-weight: 700; line-height: 1.18; letter-spacing: -.022em; }
+.content h3 { margin-block: 32px 8px; font-size: 18px; font-weight: 700; line-height: 1.25; letter-spacing: -.014em; }
 .content h4, .content h5 { margin-block: 32px 8px; font-size: 16px; font-weight: 700; line-height: 1.3; }
 .content .header:hover::after, .content .header:focus-visible::after { content: "#"; margin-left: .35em; color: var(--quiet); font-weight: 400; }
 .content a:not(.header):not(.mobile-nav-chapters) { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--red-text) 35%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; transition: text-decoration-color .15s ease-out; }
@@ -122,22 +126,25 @@ h1:target::before, h2:target::before, h3:target::before, h4:target::before, h5:t
 .content a > code { color: inherit !important; }
 .content .header code, .content .header .hljs { padding: 0; border: 0; background: none; font-size: .92em; font-weight: 500; letter-spacing: -.02em; }
 .content pre { margin-block: 20px 24px; border: 1px solid var(--line); border-radius: 0; background: var(--raise); }
-.content pre > code, .content pre > .hljs { display: block; padding: 18px 20px; overflow-x: auto; border-radius: 0; background: transparent; color: #e6e1da; font-size: 13.5px; line-height: 1.65; scrollbar-width: thin; }
-pre > .buttons { top: 6px; right: 6px; padding: 0; }
-pre:focus-within > .buttons { visibility: visible; opacity: 1; }
-pre > .buttons button { width: 32px; height: 32px; margin: 0 0 0 4px; padding: 0; border-color: var(--line-strong); border-radius: 0; background: var(--raise-2); font-size: 15px; line-height: 1; }
+.content pre > code, .content pre > .hljs { display: block; padding: 18px 20px; overflow-x: auto; border-radius: 0; background: transparent; color: var(--code-ink); font-size: 13.5px; line-height: 1.65; scrollbar-width: thin; }
+/* The keys stand in a gutter beside the code, which scrolls on its own, so they never cover a word. The gutter is there before
+   mdBook's script adds the keys, so nothing moves when it does. */
+.content pre:has(> code) { --key: 44px; display: grid; grid-template-columns: minmax(0, 1fr) var(--key); }
+.content pre > code { grid-area: 1 / 1; }
+.content pre > .buttons { position: static; grid-area: 1 / 2; display: flex; flex-direction: column; align-items: center; padding: 0; visibility: visible; opacity: 1; }
+pre > .buttons button { box-sizing: border-box; width: var(--key); height: var(--key); margin: 0; padding: 0; border-color: var(--line-strong); border-radius: 0; background: var(--raise-2); font-size: 15px; line-height: 1; }
 pre > .buttons button.clip-button { padding: 0; }
 pre > .buttons button.clip-button::before { display: block; width: 21px; margin: 0 auto; transform: scale(.76); }
 .content .boring { opacity: .62; }
-.content .hljs-comment, .content .hljs-quote { color: #a39d96; }
+.content .hljs-comment, .content .hljs-quote { color: var(--syntax-comment); }
 .content .hljs-keyword, .content .hljs-selector-tag, .content .hljs-literal,
 .content .hljs-variable, .content .hljs-template-variable, .content .hljs-deletion { color: var(--red-text); }
-.content .hljs-string, .content .hljs-regexp, .content .hljs-addition { color: #dcc9a3; }
+.content .hljs-string, .content .hljs-regexp, .content .hljs-addition { color: var(--syntax-string); }
 .content .hljs-number, .content .hljs-symbol, .content .hljs-bullet,
-.content .hljs-params, .content .hljs-meta, .content .hljs-link { color: #efb7a4; }
+.content .hljs-params, .content .hljs-meta, .content .hljs-link { color: var(--syntax-number); }
 .content .hljs-title, .content .hljs-section, .content .hljs-attribute, .content .hljs-built_in { color: var(--ink); font-weight: 500; }
 .content .hljs-type, .content .hljs-name, .content .hljs-attr,
-.content .hljs-selector-id, .content .hljs-selector-class { color: #c9c3bb; }
+.content .hljs-selector-id, .content .hljs-selector-class { color: var(--syntax-type); }
 
 /* Tables and notes. */
 .table-wrapper { margin-block: 20px 24px; border: 1px solid var(--line); border-radius: 0; scrollbar-width: thin; }
@@ -147,15 +154,18 @@ pre > .buttons button.clip-button::before { display: block; width: 21px; margin:
 .content table th, .content table thead th { padding: 10px 16px; border-bottom: 1px solid var(--line-strong); color: var(--ink); font-weight: 500; text-align: left; white-space: nowrap; }
 .content table td { padding: 11px 16px; border: 0; border-top: 1px solid var(--line); vertical-align: top; }
 .content table tbody tr:first-child td { border-top: 0; }
+/* A link that is all its cell holds is as tall as any other control. */
+.content table :is(td, .value) > a:only-child { display: inline-flex; align-items: center; min-width: var(--target); min-height: var(--target); margin-block: -11px; }
 .content table td code { white-space: nowrap; overflow-wrap: normal; }
+.table-wrapper { overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .content blockquote, .content .blockquote-tag { margin-block: 24px; padding: 14px 20px; border: 1px solid var(--line); border-radius: 0; background: var(--raise); color: var(--fg); }
 .content blockquote > :first-child { margin-top: 0; }
 .content blockquote > :last-child { margin-bottom: 0; }
 .blockquote-tag-title { margin-top: 0; font-weight: 700; }
 .content .warning { margin-inline: 0; padding: 14px 20px; border: 1px solid var(--line-strong); border-radius: 0; }
 .content .warning::before { display: none; }
-kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--raise-2); box-shadow: inset 0 -1px #0006; color: var(--ink); font-family: var(--mono-font); font-size: .84em; line-height: 1.5; }
-mark { color: #fff; }
+kbd { padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 0; background: var(--raise-2); box-shadow: inset 0 -1px var(--scanline); color: var(--ink); font-family: var(--mono-font); font-size: .84em; line-height: 1.5; }
+mark { color: var(--on-red); }
 
 /* Search. */
 #mdbook-search-wrapper { padding-top: 32px; }
@@ -167,19 +177,23 @@ mark { color: #fff; }
 .searchresults-header { padding: 20px 0 4px; color: var(--soft); font-weight: 500; }
 .searchresults-outer { padding-bottom: 16px; border-block-end: 1px solid var(--line); }
 ul#mdbook-searchresults { padding: 0; }
-ul#mdbook-searchresults li { margin: 2px 0; padding: 10px 12px; border-radius: 0; transition: background-color .12s ease-out; }
+ul#mdbook-searchresults li { box-sizing: border-box; position: relative; min-height: var(--target); margin: 2px 0; padding: 12px; border-radius: 0; transition: background-color .12s ease-out; }
 ul#mdbook-searchresults li:hover { background: var(--raise); }
-#mdbook-searchresults a { color: var(--ink); font-weight: 500; }
+#mdbook-searchresults a { color: var(--ink); font-weight: 600; }
+/* The whole result is the link, not only its title. */
+#mdbook-searchresults a::after { content: ""; position: absolute; inset: 0; }
+#mdbook-searchresults a:focus-visible { outline: 0; }
+#mdbook-searchresults li:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
 ul#mdbook-searchresults span.teaser { margin: 4px 0 0; color: var(--soft); font-size: 15px; line-height: 1.5; }
 ul#mdbook-searchresults span.teaser em { color: var(--ink); font-weight: 500; }
 
 /* Previous and next stay in the reading flow at every width. */
-.nav-wrapper { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: var(--content-max-width); margin: 56px auto 0; padding-top: 32px; border-top: 1px solid var(--line); }
+.nav-wrapper { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: var(--content-max-width); margin: 40px auto 0; padding-top: 32px; border-top: 1px solid var(--line); }
 .nav-wrapper > div { display: none; }
 .mobile-nav-chapters, .mobile-nav-chapters:visited { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: center; gap: 2px 12px; text-align: left; float: none; width: auto; min-height: 72px; padding: 12px 20px; border: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font: 500 16px/1.2 var(--sans); text-decoration: none; transition: background-color .15s ease-out, border-color .15s ease-out, transform .08s steps(1, end); }
 .content a.mobile-nav-chapters:link, .content a.mobile-nav-chapters:visited { color: var(--ink); }
 .mobile-nav-chapters .fa-svg { grid-row: 1 / span 2; color: var(--quiet); font-size: 14px; }
-.mobile-nav-chapters .chapter-name { grid-area: 2 / 2; overflow-wrap: anywhere; }
+.mobile-nav-chapters .chapter-name { grid-area: 2 / 2; overflow-wrap: break-word; }
 .mobile-nav-chapters::after { grid-area: 1 / 2; color: var(--quiet); font: 400 13px/1.3 var(--sans); }
 .mobile-nav-chapters:hover { border-color: var(--line-strong); background: var(--raise); }
 .mobile-nav-chapters:active { transform: translateY(1px); }
@@ -190,72 +204,112 @@ ul#mdbook-searchresults span.teaser em { color: var(--ink); font-weight: 500; }
 .mobile-nav-chapters.next .chapter-name, .mobile-nav-chapters.next::after { grid-column: 1; }
 .mobile-nav-chapters.next::after { content: "Next"; }
 
-/* The site's affiliation line closes every chapter. */
-.book-foot { max-width: var(--content-max-width); margin: 32px auto 0; color: var(--quiet); font: 400 14px/1.5 var(--sans); }
+/* The site's footer closes every chapter, in line with its column. */
+.content .site-foot { width: auto; max-width: var(--content-max-width); margin-top: 40px; line-height: 1.5; }
+/* A chapter that leads nowhere, such as the not-found one, has no cards to rule off. */
+.nav-wrapper:not(:has(a)) { display: none; }
+.content .site-foot nav { order: 3; display: flex; flex-basis: 100%; }
+@media (min-width: 821px) {
+    /* The column is a few pixels short of the row at its usual spacing. */
+    .content .site-foot nav { justify-content: space-between; margin-inline: calc(-1 * var(--space-4)); }
+    .content .site-foot nav a { padding-inline: var(--space-4); }
+}
+.content .site-foot nav a:not(.header):not(.mobile-nav-chapters) { color: var(--soft); text-decoration: none; }
+.content .site-foot nav a:not(.header):not(.mobile-nav-chapters):hover { color: var(--ink); }
+.content .book-foot { line-height: 1.5; }
 
 /* Below the wide layout the sidebar is a drawer over the page, under the fixed header. */
 @media (max-width: 1079px) {
     #mdbook-sidebar-toggle-anchor:checked ~ .page-wrapper { margin-inline-start: 0; transform: none; }
     /* The dim layer takes taps, so they close the drawer (cinnabar.js) instead of reaching the page under it. */
     #mdbook-sidebar-toggle-anchor:checked ~ .page-wrapper::before { content: ""; position: fixed; inset: var(--site-header-height) 0 0; z-index: 140; background: var(--backdrop); }
-    .sidebar { box-shadow: 24px 0 48px -24px #000c; }
+    .sidebar { box-shadow: 24px 0 48px -24px var(--float-shade); }
 }
 @media (max-width: 700px) {
     :root, .navy, .light, .rust, .coal, .ayu { --page-padding: 20px; }
-    /* Long names break (after "::" and "_" where cinnabar.js marked them) so every column stays on screen. */
-    .content table td code { white-space: normal; overflow-wrap: anywhere; }
+    /* Long names break where render.py marked them, and never inside a word. mdBook's script adds a class to every code element,
+       so this has to outrank the rule for code in a paragraph. */
+    .content table td :is(code, .hljs) { white-space: normal; overflow-wrap: break-word; }
     .content table th, .content table thead th { white-space: normal; }
     .content table th, .content table td { padding-inline: 12px; }
-    .content { padding-top: 36px; font-size: 16px; }
+    .content { padding-top: 24px; font-size: 16px; }
     .content h1 + p { font-size: 17px; }
-    .content h2 { margin-top: 44px; padding-top: 32px; font-size: 22px; }
-    .content pre { margin-inline: -8px; }
-    .table-wrapper { margin-inline: -8px; }
+    .content h2 { margin-top: 36px; padding-top: 28px; font-size: 22px; }
+}
+@media (max-width: 600px) {
+    /* Each row becomes a block. All labels of a table share one column as wide as the longest of them, with a gap before the values. */
+    .content table.stack { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); column-gap: 12px; }
+    .stack :is(tbody, tr, td) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+    .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .stack tr { padding: 10px 12px; }
+    .stack tr + tr { border-top: 1px solid var(--line-strong); }
+    .content table.stack td { padding: 3px 0; border: 0; }
+    .content table.stack td::before { content: attr(data-label); color: var(--quiet); font-size: 14px; overflow-wrap: anywhere; }
+    /* The room on the right is for the box around code that fills its line. */
+    .stack .value { min-width: 0; padding-right: 8px; }
+    .content table.stack td:first-child { color: var(--ink); font-weight: 600; }
+    .stack td:first-child .value, .pair td .value { grid-column: 1 / -1; }
+    .content table.stack td:first-child::before, .content table.pair td::before, .content table.stack td:empty { display: none; }
+    .content table .value > a:only-child { min-height: var(--target); margin-block: -8px; }
+    /* Two columns keep their heading, on one line above the blocks. */
+    .content .pair thead { position: static; display: block; grid-column: 1 / -1; width: auto; height: auto; padding: 10px 12px; clip-path: none; border-bottom: 1px solid var(--line-strong); }
+    .pair thead tr { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0; }
+    .content table.pair thead th { padding: 0; border: 0; }
+    .pair thead th + th::before { content: "/"; margin-right: 12px; color: var(--quiet); }
+}
+@supports not (grid-template-columns: subgrid) {
+    @media (max-width: 600px) {
+        /* Without a shared column each label stands above its value. */
+        .stack :is(tbody, tr, td), .content table.stack { display: block; }
+        .content table.stack td::before { display: block; }
+    }
+}
+@media (max-width: 389px) {
+    /* Side by side, the two cards leave too little room for a word such as "Introduction". */
+    .nav-wrapper { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .mobile-nav-chapters.next { grid-column: 1; }
 }
 /* The menu bar sits at a fixed offset after the brand, and moves in where the wordmark is hidden. */
 @media (min-width: 561px) {
     .site-header .brand-home span { display: inline; }
 }
 @media (max-width: 560px) {
-    html .page #mdbook-menu-bar { left: calc(var(--gutter) + 40px); }
+    html .page #mdbook-menu-bar { left: calc(var(--gutter) + 52px); }
 }
-@media (min-width: 481px) and (max-width: 860px) {
-    html:has(.dashboard-link:not([hidden])) .page #mdbook-menu-bar { left: calc(var(--gutter) + 40px); }
+@media (min-width: 481px) and (max-width: 1020px) {
+    html:has(.dashboard-link:not([hidden])) .page #mdbook-menu-bar { left: calc(var(--gutter) + 52px); }
 }
-/* Below 1080px the marketplace link would run into the sidebar and search controls, so the book drops it there. */
-@media (max-width: 1079px) {
-    .site-header .socials a.marketplace-link { display: none; }
-}
-/* The book's own controls start right after the mark, so the mark keeps its natural width here. */
-@media (max-width: 660px) {
-    .site-header .brand-home { min-width: 0; }
-}
-/* The benchmarks link needs more room beside the search field than the marketplace link does. */
+/* The book's own controls take the room of the long labels, and on a phone the links to the site's other pages move to the drawer. */
 @media (max-width: 1199px) {
-    .site-header .socials a.benchmarks-link { display: none; }
-}
-@media (max-width: 1360px) {
-    .site-header:has(.dashboard-link:not([hidden])) .socials a.benchmarks-link { display: none; }
-}
-/* The staff-only Dashboard tab needs that room sooner, and the GitHub icon's while the search field is wide. */
-@media (max-width: 1190px) {
-    .site-header:has(.dashboard-link:not([hidden])) .socials a.marketplace-link { display: none; }
-}
-@media (max-width: 1020px) {
+    .site-header .nav-long { display: none; }
+    .site-header .nav-short { display: inline; }
     .site-header:has(.dashboard-link:not([hidden])) .socials a.github { display: none; }
+}
+/* The staff-only Dashboard tab needs that room sooner. */
+@media (max-width: 1360px) {
+    .site-header:has(.dashboard-link:not([hidden])) .nav-long { display: none; }
+    .site-header:has(.dashboard-link:not([hidden])) .nav-short { display: inline; }
+}
+.site-links { display: none; }
+@media (max-width: 767px) {
+    .site-header .socials a:is(.marketplace-link, .benchmarks-link) { display: none; }
+    .site-links { display: grid; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+    .site-links a { display: flex; align-items: center; min-height: var(--target); padding: 0 10px; color: var(--ink); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; }
+    .site-links a:hover { background: var(--raise); }
 }
 /* The smallest phones have no room for a link to the book beside the book's own controls. */
 @media (max-width: 380px) {
     .site-header .socials a.docs { display: none; }
 }
 @media (max-width: 480px) {
-    html .page #mdbook-menu-bar { left: 44px; }
+    .site-header:has(.dashboard-link:not([hidden])) .socials a.discord { display: none; }
+    html .page #mdbook-menu-bar { left: 60px; }
     #mdbook-menu-bar .left-buttons { gap: 0; }
     .mobile-nav-chapters, .mobile-nav-chapters:visited { padding: 0 16px; }
 }
 @media (pointer: coarse) {
-    .chapter li a { padding: 12px 10px; }
-    pre > .buttons button { width: 44px; height: 44px; padding: 0; }
+    .chapter li a { min-height: 48px; }
+    .content pre:has(> code) { --key: 48px; }
 }
 
 @media print {
@@ -284,17 +338,26 @@ html, body { background: var(--ground); }
 .content h2 { border-top: 2px dashed var(--line-strong); font-weight: 700; }
 .content :not(pre) > code, .content :not(pre) > .hljs { border-width: 1px; }
 .content pre, .table-wrapper, .content blockquote, .content .blockquote-tag, .content .warning { border: 4px solid; border-image: var(--box) 4 fill / 4px stretch; background: none; }
-.content pre > code, .content pre > .hljs { padding: 16px 18px; }
+.content pre > code, .content pre > .hljs { padding: 16px; }
 .content table thead { background: var(--raise-2); }
 .content table th, .content table thead th { font: 400 16px/1.2 var(--pixel); text-transform: uppercase; -webkit-font-smoothing: none; }
 .content .warning { position: relative; padding-left: 40px; }
 .content .warning::before { display: block !important; content: ""; position: absolute; left: 16px; top: 22px; width: 8px; height: 8px; background: var(--red-line); }
 kbd { border-width: 2px; border-bottom-width: 4px; box-shadow: none; }
-#mdbook-searchbar { border-width: 2px; }
+#mdbook-searchbar { border: 2px solid var(--line-control); }
 .mobile-nav-chapters, .mobile-nav-chapters:visited { border: 4px solid; border-image: var(--box) 4 fill / 4px stretch; }
 .mobile-nav-chapters:hover { border-image-source: var(--box-hover); background: none; }
 .mobile-nav-chapters::after { font: 400 16px/1.2 var(--pixel) !important; text-transform: uppercase; -webkit-font-smoothing: none; }
 @media (min-width: 1000px) {
     #mdbook-menu-bar #mdbook-search-toggle { border-width: 2px; }
     #mdbook-menu-bar #mdbook-search-toggle::after { border-width: 2px; font: 400 16px/1 var(--pixel); }
+}
+@media (min-width: 1000px) and (max-width: 1279px) {
+    /* Between these widths the header has every link and the least room for the search field. */
+    #mdbook-menu-bar #mdbook-search-toggle { width: 220px; }
+}
+@media (max-width: 700px) {
+    .content pre > code, .content pre > .hljs { padding: 12px; }
+    /* A command wraps, so all of it can be read before it is copied. Code keeps its lines and scrolls. */
+    .content pre > code.language-sh { white-space: pre-wrap; overflow-wrap: anywhere; }
 }

@@ -195,13 +195,43 @@
 
   /* ---------- The surface: night over blocky hills, lit from below by a cinnabar formation ---------- */
 
-  function buildSurface(W, H, P, side) {
+  /**
+   * Picks where the moon and the crystals stand, in native pixels: their usual spots when nothing is there, else the nearest spots clear
+   * of every line of text, key and logotype in `words` and every panel in `panels`, else clear of the words alone, else nowhere.
+   */
+  function arrange(W, H, side, band, words, panels) {
+    const narrow = W < 240, ms = narrow ? 11 : 17, halo = 8, tall = narrow ? .8 : 1.3;
+    /** Walks a grid of spots and returns the clear one nearest to `home`. */
+    function settle(home, across, down, box) {
+      for (const taken of [[...words, ...panels], words]) {
+        const clear = (x, y) => { const [left, top, right, bottom] = box(x, y); return !taken.some(at => left < at.right && right > at.left && top < at.bottom && bottom > at.top); };
+        if (clear(home.x, home.y)) return home;
+        let best = null, reach = Infinity;
+        for (let y = down[0]; y <= down[1]; y += 3) for (let x = across[0]; x <= across[1]; x += 3) {
+          const far = Math.hypot(x - home.x, (y - home.y) * 2);
+          if (far < reach && clear(x, y)) { best = { x, y }; reach = far; }
+        }
+        if (best) return best;
+      }
+      return null;
+    }
+    // On a phone the moon and its halo sit against the right edge, and behind a page heading in the open sky after the title.
+    const moon = settle({ x: band ? Math.round(W * (narrow ? .4 : .5)) : narrow ? W - ms - 9 : Math.round(W * .13), y: band && narrow ? 6 : Math.round(H * (narrow ? .245 : .18)) },
+      [halo, W - ms - halo], [band ? 2 : halo, Math.round(H * .4)], (x, y) => [x - halo, y - halo, x + ms + halo, y + ms + halo]);
+    // On a phone the formation stands at the very edge. It may move sideways and down the hill, never up into the sky.
+    const crest = Math.round(H * (narrow ? .72 : .7)), wide = Math.ceil(12 * tall) + 4, high = Math.ceil(27 * tall) + 3;
+    const ore = settle({ x: narrow ? (side > 0 ? W - 8 : 8) : Math.round(W / 2 + side * Math.min(W * .27, 200)), y: crest },
+      [narrow ? 4 : 30, W - (narrow ? 4 : 30)], [crest, Math.round(H * (narrow ? .93 : .86))], (x, y) => [x - wide, y - high, x + wide, y + 2]);
+    return { moon, ore };
+  }
+
+  function buildSurface(W, H, P, side, place, words) {
     const narrow = W < 240;
     const random = rng(SEED);
     const horizon = Math.round(H * .64);
-    // On a phone the formation stands at the very edge, clear of the centred download text.
-    const ox = narrow ? (side > 0 ? W - 8 : 8) : Math.round(W / 2 + side * Math.min(W * .27, 200));
-    const crest = Math.round(H * (narrow ? .72 : .7));
+    // With no clear spot for the crystals their light still falls on the hills from the usual side.
+    const ox = place.ore ? place.ore.x : side > 0 ? W + 20 : -20;
+    const crest = place.ore ? place.ore.y : Math.round(H * .8);
     const reach = Math.max(80, Math.min(W * .6, 250));
     const lights = [{ x: ox, y: crest - 8, r: reach, k: 1 }];
     const light = {
@@ -235,8 +265,8 @@
 
     // A waxing gibbous moon: a pixel disc lit from the upper left, a dithered terminator, rimmed craters and a two-step halo.
     const ms = narrow ? 11 : 17;
-    // On a phone the moon and its halo sit against the right edge, clear of the centred lines of text.
-    const mx = narrow ? W - ms - 9 : Math.round(W * .13), my = Math.round(H * (narrow ? .245 : .18)) + ext;
+    // Without a clear spot it stays below the horizon, outside everything that is drawn.
+    const mx = place.moon ? place.moon.x : -99, my = (place.moon ? place.moon.y : -99) + ext;
     const mr = ms / 2, mcx = mx + mr, mcy = my + mr;
     for (let y = my - 9; y < my + ms + 9; y++) {
       for (let x = mx - 9; x < mx + ms + 9; x++) {
@@ -360,6 +390,7 @@
     oreBlocks.forEach(([c, r]) => {
       const col = side > 0 ? c : steps.length - 1 - c;
       const bx = bx0 + col * block, by = crest + (steps[c] + r) * block;
+      if (words.some(at => bx < at.right && bx + block > at.left && by < at.bottom && by + block > at.top)) return;
       lights.push({ x: bx + 4, y: by + 4, r: 26, k: .7 });
       ORE.forEach((row, j) => [...row].forEach((ch, i) => {
         const x = bx + i, y = by + j;
@@ -372,8 +403,16 @@
     // The crystal formation: the scene's light source.
     const scale = narrow ? .8 : 1.3;
     const shards = [[-12, 3, 9, -2], [-7, 4, 16, -1], [-2, 5, 27, 0], [3, 4, 20, 1], [7, 3, 12, 2], [11, 2, 7, 2]];
-    shards.forEach(([dx, w, h, lean]) => shard(near, glints, P, ox + Math.round(dx * scale) * side, crest, w, Math.round(h * scale), lean * side));
+    if (place.ore) shards.forEach(([dx, w, h, lean]) => shard(near, glints, P, ox + Math.round(dx * scale) * side, crest, w, Math.round(h * scale), lean * side));
     for (let x = ox - 14; x <= ox + 14; x++) if (nearMask.on(x, crest) && !nearMask.on(x, crest - 1)) put(near, x, crest, hash2(x, 1, 4) < .5 ? P.ember : P.red);
+
+    // Lit rims and ore dim wherever a line of text or a key is in front of them.
+    const lit = new Set([P.ruby, P.red, P.ember, P.coral, P.glint, P.gold, P.ochre]);
+    for (const at of words) for (let y = Math.max(0, Math.floor(at.top)); y < Math.min(H, at.bottom); y++) for (let x = Math.max(0, Math.floor(at.left)); x < Math.min(W, at.right); x++) {
+      if (lit.has(near.px[y * W + x])) put(near, x, y, P.oxide);
+    }
+    const clearGlints = [];
+    for (let k = 0; k < glints.length; k += 2) if (!words.some(at => glints[k] >= at.left && glints[k] <= at.right && glints[k + 1] >= at.top && glints[k + 1] <= at.bottom)) clearGlints.push(glints[k], glints[k + 1]);
 
     // Foreground: the ground the page stands on, with grass tips catching the glow.
     const fore = buffer(W, H), foreMask = mask(W, H);
@@ -387,8 +426,8 @@
     shade(foreMask, fore, { x: ox, at: (x, y) => light.at(x, y) }, { gain: 1.1, rim: [P.n1, P.n1, P.oxide, P.rust, P.ruby], body: [P.ground] });
 
     // Embers start from the shard tips.
-    const vents = shards.map(([dx, , h]) => ({ x: ox + Math.round(dx * scale) * side, y: crest - Math.round(h * scale) }));
-    return { kind: 'surface', W, H, ext, sky: bake(sky), stars, clouds, far: bake(far), mid: bake(mid), near: bake(near), fore: bake(fore), glints, vents, ox, crest };
+    const vents = !place.ore ? [{ x: -9, y: H }] : shards.map(([dx, , h]) => ({ x: ox + Math.round(dx * scale) * side, y: crest - Math.round(h * scale) }));
+    return { kind: 'surface', W, H, ext, sky: bake(sky), stars, clouds, far: bake(far), mid: bake(mid), near: bake(near), fore: bake(fore), glints: clearGlints, vents, ox, crest };
   }
 
   /* ---------- The deep: a cave chamber under the world, its walls veined with cinnabar ---------- */
@@ -490,6 +529,7 @@
     const kind = canvas.dataset.scene;
     const side = canvas.dataset.ore === 'left' ? -1 : 1;
     const parallax = canvas.dataset.parallax !== 'off';
+    let quiet = [], built = '';
     let P, world, scale = 1, dpr = 1, tick = 0, last = 0, visible = true, raf = 0, embers = [], sweep = -999, lastOffset = -1;
 
     /** Picks a whole device-pixel scale, sizes the canvas to cover its host, and rebuilds the world. */
@@ -497,19 +537,63 @@
       const cssW = host.clientWidth, cssH = host.clientHeight;
       if (!cssW || !cssH) return;
       dpr = window.devicePixelRatio || 1;
-      const art = cssW >= 1200 ? 4 : cssW >= 640 ? 3 : 2;
+      // A heading band is short, so its art is one step smaller and the crystals keep their tips.
+      const band = 'band' in canvas.dataset, art = (cssW >= 1200 ? 4 : cssW >= 640 ? 3 : 2) - (band && cssW >= 640 ? 1 : 0);
       scale = Math.max(1, Math.round(art * dpr));
       const W = Math.ceil(cssW * dpr / scale), H = Math.ceil(cssH * dpr / scale);
-      if (world && world.W === W && world.H === H) return;
+      const words = kind === 'surface' ? wordsOver(dpr / scale) : { lines: [], panels: [] };
+      const place = kind === 'surface' ? arrange(W, H, side, band, words.lines, words.panels) : null;
+      // Rounded, so a count that changes its last digit does not draw the world again.
+      const key = JSON.stringify([W, H, scale, place, words.lines.map(at => [at.left, at.top, at.right, at.bottom].map(edge => Math.round(edge / 4)))]);
+      clearSky();
+      if (key === built) { draw(); return; }
+      built = key;
       canvas.width = W; canvas.height = H;
       canvas.style.width = `${W * scale / dpr}px`; canvas.style.height = `${H * scale / dpr}px`;
       if (bloom) { bloom.width = W; bloom.height = H; bloom.style.width = canvas.style.width; bloom.style.height = canvas.style.height; }
       host.style.setProperty('--px', `${scale / dpr}px`);
       P = P || makePalette();
-      world = kind === 'deep' ? buildDeep(W, H, P.word) : buildSurface(W, H, P.word, side);
+      world = kind === 'deep' ? buildDeep(W, H, P.word) : buildSurface(W, H, P.word, side, place, words.lines);
       embers = [];
       draw();
     }
+
+    /** Measures what the page puts over the scene, in native pixels: each line of text and key, and the panels and logotype. */
+    function wordsOver(unit) {
+      const box = host.getBoundingClientRect(), page = host.parentElement;
+      const native = (at, trim = 0) => ({ left: (at.left - box.left) * unit - 2, right: (at.right - box.left) * unit + 2,
+        top: (at.top + at.height * trim - box.top) * unit - 1, bottom: (at.bottom - at.height * trim - box.top) * unit + 1 });
+      const shown = node => node.getClientRects().length && !node.closest('.visually-hidden, .warning, .channel-menu');
+      // The header floats over a hero, so its links count as words over the sky too.
+      const header = host.closest('.hero, .lost') ? [...document.querySelectorAll('.site .site-header a')] : [];
+      const lines = [...page.querySelectorAll('a, button'), ...header].filter(shown).map(node => native(node.getBoundingClientRect()));
+      const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        if (!walker.currentNode.data.trim() || !shown(walker.currentNode.parentElement)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        for (const line of range.getClientRects()) if (line.width > 1) lines.push(native(line, .12));
+      }
+      // The score line is open sky between its words, so only its dashed rule is in the way.
+      const rules = [...page.querySelectorAll('.hud')].flatMap(node => { const at = node.getBoundingClientRect(), style = getComputedStyle(node), edge = top => native({ left: at.left, right: at.right, top, bottom: top, height: 0 });
+        return [parseFloat(style.borderTopWidth) && edge(at.top), parseFloat(style.borderBottomWidth) && edge(at.bottom)].filter(Boolean); });
+      // The logotype is a word drawn as a picture, with a clear edge above and below its letters.
+      for (const logo of page.querySelectorAll('h1 img')) if (shown(logo)) lines.push(native(logo.getBoundingClientRect(), .16));
+      return { lines, panels: rules.concat([...page.querySelectorAll('.warning, .rule-title')].map(node => native(node.getBoundingClientRect()))) };
+    }
+
+    /** Finds the words over the sky, in native pixels, so no star lands beside them and reads as a full stop or an accent. */
+    function clearSky() {
+      const box = host.getBoundingClientRect(), pad = 8, beside = 32, unit = dpr / scale;
+      const header = host.closest('.hero, .lost') && document.querySelector('.site .site-header');
+      quiet = header ? [{ left: 0, right: Infinity, top: 0, bottom: header.offsetHeight * unit }] : [];
+      for (const words of host.parentElement.querySelectorAll('[data-clear-sky]')) {
+        const at = words.getBoundingClientRect(), row = words.dataset.clearSky === 'row';
+        if (at.width) quiet.push({ left: row ? 0 : (at.left - box.left - beside) * unit, right: row ? Infinity : (at.right - box.left + beside) * unit,
+          top: (at.top - box.top - pad) * unit, bottom: (at.bottom - box.top + pad) * unit });
+      }
+    }
+    const covered = (x, y) => quiet.some(at => x >= at.left && x <= at.right && y >= at.top && y <= at.bottom);
 
     const moving = () => !('still' in canvas.dataset) && root.dataset.fx !== 'off' && !reduceQuery.matches;
 
@@ -554,6 +638,7 @@
           if (level < 0) continue;
           ctx.fillStyle = shades[level];
           const y = star.y + skyY;
+          if (covered(star.x, y)) continue;
           ctx.fillRect(star.x, y, 1, 1);
           if (star.kind === 3 && level === 2) {
             ctx.fillStyle = s.n5;
@@ -623,6 +708,14 @@
 
     layout();
     if ('ResizeObserver' in window) new ResizeObserver(() => { layout(); }).observe(host);
+    // Words settle once their fonts, the live numbers and the account arrive, so the scene makes room again then.
+    if (kind === 'surface') {
+      let waiting = 0;
+      const again = () => { clearTimeout(waiting); waiting = setTimeout(layout, 60); };
+      if ('ResizeObserver' in window) { const settle = new ResizeObserver(again); host.parentElement.querySelectorAll('[data-clear-sky]').forEach(words => settle.observe(words)); }
+      new MutationObserver(again).observe(host.parentElement, { childList: true, characterData: true, subtree: true });
+      document.fonts?.ready.then(again);
+    }
     if ('IntersectionObserver' in window) new IntersectionObserver(entries => { visible = entries[entries.length - 1].isIntersecting; update(); }).observe(host);
     document.addEventListener('visibilitychange', update);
     document.addEventListener('arcade:fx', update);

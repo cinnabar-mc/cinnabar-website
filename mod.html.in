@@ -9,6 +9,8 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/assets/fonts/silkscreen-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/silkscreen-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/jetbrains-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
   <script>try { var fx = localStorage.getItem('cinnabar-arcade-fx'); document.documentElement.dataset.fx = fx || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on'); } catch (error) {}</script>
   <style>
@@ -31,18 +33,19 @@
     .hero { position: relative; isolation: isolate; min-height: min(760px, 100svh); padding: calc(var(--site-header-height) + 8px) var(--gutter) 200px; overflow: clip; }
     .hero-bar { display: flex; justify-content: flex-end; width: min(100%, var(--page)); margin-inline: auto; }
     .hero-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px 64px; align-items: center; width: min(100%, var(--page)); margin: 24px auto 0; }
-    h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
-    h1 img { width: min(100%, 520px); margin-block: -30px -40px; filter: drop-shadow(0 10px 16px #000000b3); }
+    h1 { display: flex; align-items: center; gap: 0 20px; }
+    h1 img { flex: 0 1 520px; min-width: 0; width: 520px; margin-block: -30px -40px; filter: drop-shadow(0 10px 16px var(--logo-shade)); }
     /* MOD sits on a cartridge label: a red pixel tag. */
-    .cart { position: relative; isolation: isolate; display: inline-block; padding: 12px 16px 14px; color: #fff; font: 700 32px/1 var(--pixel); text-transform: uppercase; -webkit-font-smoothing: none; text-shadow: 0 2px var(--red-deep); }
+    .cart { position: relative; isolation: isolate; display: inline-block; flex: none; padding: 12px 16px 14px; color: var(--on-red); font: 700 32px/1 var(--pixel); text-transform: uppercase; -webkit-font-smoothing: none; text-shadow: 0 2px var(--red-deep); }
     .cart::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--rim); clip-path: var(--step-2); }
     .cart::after { content: ""; position: absolute; inset: 2px; z-index: -1; background: var(--cinnabar-red); box-shadow: inset 0 2px var(--gold), inset 0 -4px var(--red-press); clip-path: var(--step-1); }
     .hero-side { display: flex; flex-direction: column; align-items: flex-start; }
-    .description { font: 800 clamp(22px, 1.9vw, 28px)/1.18 var(--sans); font-stretch: 108%; letter-spacing: -.015em; text-wrap: pretty; text-shadow: 0 2px var(--ground), 0 0 18px var(--ground); }
+    .description { position: relative; font: 800 clamp(22px, 1.9vw, 28px)/1.18 var(--sans); font-stretch: 108%; letter-spacing: -.015em; text-wrap: balance; text-shadow: 0 2px var(--ground), 0 0 18px var(--ground); }
+    .edition > span { display: inline-block; }
     .edition { margin-top: 16px; color: var(--soft); font: 400 16px/1.5 var(--pixel); text-transform: uppercase; -webkit-font-smoothing: none; text-shadow: 0 2px var(--ground); }
     .split { margin-top: 28px; }
-    .download-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .4em; min-height: 44px; margin-top: 10px; color: var(--soft); font: 400 15px/1.5 var(--sans); text-shadow: 0 1px 2px var(--ground); }
-    .download-note a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-decoration-color: var(--red-line); }
+    .download-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .4em; min-height: 48px; margin-top: 8px; color: var(--soft); font: 400 15px/1.5 var(--sans); text-shadow: 0 1px 2px var(--ground); }
+    .download-note a { display: inline-flex; align-items: center; min-height: 48px; color: var(--ink); text-decoration-color: var(--red-line); }
     .download-note a:hover { text-decoration-color: currentColor; }
     .download-note [data-channel-note] { color: var(--ink); }
     /* The server-risk warning from the home page spans the hero under the pitch, above the showcase. */
@@ -50,7 +53,7 @@
 
     /* CRT bezels: the captures sit behind a cabinet screen's frame, never filtered. */
     .bezel { position: relative; padding: 14px 14px 44px; border: 10px solid; border-image: var(--frame) 10 fill / 10px stretch; }
-    .bezel .shot { display: block; overflow: clip; border: 2px solid #000; background: #000; cursor: zoom-in; }
+    .bezel .shot { display: block; overflow: clip; border: 2px solid var(--screen); background: var(--screen); cursor: zoom-in; }
     .bezel .shot img { width: 100%; }
     .bezel .shot:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
     .bezel::after { content: ""; position: absolute; right: 22px; bottom: 20px; width: 8px; height: 8px; background: var(--red-line); }
@@ -66,17 +69,17 @@
     .lead a:hover { text-decoration-color: currentColor; }
     .head { display: grid; justify-items: center; gap: 20px; text-align: center; }
     .head .section-title { justify-self: stretch; }
-    .head .lead { max-width: 60ch; }
+    .head .lead { max-width: 584px; }
 
     /* Character select: every module is a tile on the board, grouped by kind. */
-    .catalog { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 32px; margin-top: 48px; }
+    .catalog { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 32px; margin-top: 40px; }
     .group-hud { grid-column: 1 / -1; }
     .catalog h3 { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; font: 400 24px/1 var(--pixel); text-transform: uppercase; -webkit-font-smoothing: none; }
     .catalog h3::after { content: ""; flex: 1; height: 2px; background: repeating-linear-gradient(to right, var(--line-strong) 0 4px, transparent 4px 8px); order: 1; }
-    .catalog h3 data { order: 2; color: var(--quiet); font: 400 16px/1 var(--pixel); font-variant-numeric: tabular-nums; }
+    .catalog h3 data { order: 2; color: var(--quiet); font: 600 16px/1 var(--sans); }
     /* Select screen: each module is a slot in a pixel frame. Slots are a list, not controls, so they do not react to the pointer. */
     .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(188px, 1fr)); gap: 8px; padding: 0; list-style: none; }
-    .tiles li { position: relative; display: grid; align-content: center; min-height: 60px; padding: 12px 14px; border: 4px solid; border-image: var(--box) 4 fill / 4px stretch; color: var(--ink); font: 600 15px/1.25 var(--sans); }
+    .tiles li { position: relative; display: grid; align-content: center; min-height: 52px; padding: 6px 12px; border: 4px solid; border-image: var(--box) 4 fill / 4px stretch; color: var(--ink); font: 600 15px/1.25 var(--sans); }
 
     .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; margin-top: 48px; }
     .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 56px; padding: 0; list-style: none; }
@@ -99,33 +102,35 @@
     .stages a { color: var(--ink); text-decoration-color: var(--red-line); }
     .stages a:hover { text-decoration-color: currentColor; }
     .help { margin-top: 32px; color: var(--soft); font: 400 17px/1.6 var(--sans); }
-    .help a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); text-decoration-color: var(--red-line); }
+    .help a { display: inline-flex; align-items: center; min-height: 48px; color: var(--ink); text-decoration-color: var(--red-line); }
     .help a:hover { text-decoration-color: currentColor; }
-
-    footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 32px; align-items: end; margin-top: 128px; padding-block: 32px 40px; border-top: 2px solid var(--line); color: var(--quiet); font: 400 14px/1.5 var(--sans); }
-    footer p { text-wrap: pretty; }
-    .foot-logo { grid-column: 1 / -1; width: min(100%, 220px); margin: -16px 0 -16px -10px; }
 
     @media (max-width: 900px) {
       .hero { padding-bottom: 168px; }
       .hero-grid { grid-template-columns: minmax(0, 1fr); }
       /* Stacked, the note crosses the formation, so it sits on its own ground plate. */
       .download-note { padding: 2px 12px; border: 4px solid; border-image: var(--box-quiet) 4 fill / 4px stretch; text-shadow: none; }
-      section { padding-top: 96px; }
+      section { padding-top: 64px; }
       .section-title { font-size: 24px; }
       .catalog { grid-template-columns: minmax(0, 1fr); }
       .pair, .facts, .stages { grid-template-columns: minmax(0, 1fr); }
       .showcase { margin-top: -112px; }
-      footer { grid-template-columns: minmax(0, 1fr); }
     }
     @media (max-width: 640px) {
       /* The hero runs long enough that the formation stands below the content. */
-      .hero { padding-bottom: 264px; }
+      .hero { display: flex; flex-direction: column; padding-bottom: 168px; }
+      /* The effects switch follows the pitch and the warning, so the download leads the first screen. */
+      .hero-bar { order: 2; margin-top: 8px; }
+      /* It comes first in the page, so it waits until what stands above it has arrived. */
+      .hero:not(:has(.warning)) .hero-bar { visibility: hidden; }
+      .hero-grid { gap: 20px; margin-top: 8px; }
+      .split { margin-top: 20px; }
+      .download-note { justify-content: space-between; column-gap: 8px; padding-inline: 8px; }
       .download-note .note-sep { display: none; }
-      .download-note a { flex-basis: 100%; }
     }
     @media (max-width: 480px) {
-      h1 img { margin-block: -20px -28px; }
+      h1 { gap: 12px; }
+      h1 img { margin-block: -14px -18px; }
       .cart { font-size: 24px; }
       .split { display: flex; width: 100%; }
       #download { flex: 1; padding-inline: 12px; }
@@ -134,7 +139,7 @@
       .bezel-label { left: 14px; bottom: 12px; }
       .bezel::after { right: 16px; bottom: 16px; }
       .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .tiles li { min-height: 72px; padding: 10px 12px 12px; font-size: 14px; }
+      .tiles li { min-height: 48px; padding: 4px 10px; font-size: 14px; }
       .stages li { padding: 22px 20px 24px; }
       .stages li::before { font-size: 48px; }
     }
@@ -150,12 +155,12 @@
         <canvas class="scene-bloom" width="320" height="180"></canvas>
         <div class="scene-crt"></div>
       </div>
-      <div class="hero-bar"><button type="button" class="fx-toggle" data-fx-toggle aria-pressed="true"><span class="fx-switch" aria-hidden="true"></span>Effects <span class="fx-state" data-fx-state aria-hidden="true">On</span></button></div>
+      <div class="hero-bar" data-clear-sky><button type="button" class="fx-toggle" data-fx-toggle aria-pressed="true"><span class="fx-switch" aria-hidden="true"></span>Effects <span class="fx-state" data-fx-state aria-hidden="true">On</span></button></div>
       <div class="hero-grid">
         <h1><picture><source type="image/webp" srcset="@@TITLE_SRCSET@@" sizes="(max-width: 600px) 92vw, 520px"><img src="/title.png" alt="Cinnabar" width="2000" height="667" fetchpriority="high"></picture> <span class="cart">Mod</span></h1>
         <div class="hero-side">
-          <p class="description">Your HUD, your keybinds, your setup. The official module pack for Cinnabar.</p>
-          <p class="edition">Free WASM mod for Minecraft Bedrock · Requires Cinnabar</p>
+          <p class="description" data-clear-sky>Your HUD, your keybinds, your setup. The official module pack for Cinnabar.</p>
+          <p class="edition" data-clear-sky><span>Free for Minecraft Bedrock.</span> <span>Requires Cinnabar.</span></p>
           <div class="split" id="download-split">
             <a class="download" id="download" data-mod-download="@@API_ORIGIN@@/v1/mod/download" href="@@API_ORIGIN@@/v1/mod/download?channel=beta"><svg viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges"><path d="M4 0h4v4h2v2H8v2H6v2H4V8H2V6H0V4h4zM0 10h12v2H0z"/></svg>Download Cinnabar Mod</a>
             <button type="button" class="cta" id="channel-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="channel-menu"><span class="mode" id="channel-mode">Beta</span><span class="visually-hidden"> channel, change</span><svg viewBox="0 0 10 6" aria-hidden="true" shape-rendering="crispEdges"><path d="M0 0h10v2H8v2H6v2H4V4H2V2H0z"/></svg></button>
@@ -164,7 +169,7 @@
               <button type="button" class="channel-option" id="channel-nightly" role="menuitemradio" aria-checked="false" data-channel="nightly">Nightly (Unstable)<span class="hint">Built daily from dev and may break.</span></button>
             </div>
           </div>
-          <p class="download-note">Downloads <code>CinnabarClient.wasm</code><span data-channel-note hidden>(Nightly)</span><span class="note-sep" aria-hidden="true"> · </span><a href="#install">How to install</a></p>
+          <p class="download-note" data-clear-sky><span>Downloads <code>CinnabarClient.wasm</code><span data-channel-note hidden> (Nightly)</span></span><span class="note-sep" aria-hidden="true"> · </span><a href="#install">How to install</a></p>
         </div>
         <div class="warning" role="note" aria-labelledby="warning-title">
           <p class="warning-title" id="warning-title"><svg viewBox="0 0 20 18" aria-hidden="true"><path d="M8 0h4v2h2v4h2v4h2v4h2v4H0v-4h2v-4h2V6h2V2h2zM9 5v6h2V5zM9 13v2h2v-2z" fill-rule="evenodd"/></svg>Warning</p>
@@ -183,7 +188,7 @@
 
     <section class="modules wrap" aria-labelledby="modules-title">
       <div class="head">
-        <h2 class="section-title rule-title glow" id="modules-title">39 modules, ready to switch on</h2>
+        <h2 class="section-title rule-title glow" id="modules-title"><span class="figure">39</span> modules, ready to switch on</h2>
         <p class="lead">PvP essentials and everyday info. Every module has its own settings and an optional shortcut.</p>
       </div>
       <div class="catalog">
@@ -234,7 +239,7 @@
       <p class="help">Stuck? <a href="https://discord.gg/MeEz7BEHcM">Ask in Discord</a>.</p>
     </section>
   </main>
-  <footer class="wrap"><picture><source type="image/webp" srcset="@@TITLE_SRCSET@@" sizes="220px"><img class="foot-logo" src="/title.png" alt="" width="2000" height="667" loading="lazy"></picture><p>Cinnabar Mod · The official HUD and module pack for Cinnabar.</p><p>Not affiliated with Mojang or Microsoft.</p></footer>
+  @@SITE_FOOTER@@
   <script src="/app.js" defer></script>
   <script src="/arcade-ui.js" defer></script>
   <script src="/arcade-scene.js" defer></script>

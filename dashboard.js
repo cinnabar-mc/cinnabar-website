@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const { safeStorage, connect, h, button, canOpenDashboard, showDashboardTab } = window.CinnabarPage;
+  const { safeStorage, connect, h, button, table, when, canOpenDashboard, showDashboardTab } = window.CinnabarPage;
   const app = document.getElementById('app');
   const feedback = document.getElementById('feedback');
   const navigation = document.getElementById('navigation');
@@ -60,14 +60,19 @@
       choices = h('div', { class: 'personas' }, personas.body.map(persona => button(h('span', {}, persona.username || 'New player',
         h('small', {}, persona.blurb)), async () => { await call('POST', '/auth/preview', { id: persona.id }); await render(); })));
     }
-    mount(token, h('section', { class: 'sidebox dashboard-login' }, h('h2', {}, 'Staff sign-in'),
-      h('p', { class: 'gap' }, 'Use the Google account that holds your Cinnabar admin or owner role.'), choices));
+    mount(token, h('section', { class: 'dashboard-entry' },
+      h('div', { class: 'sidebox dashboard-login' }, h('h2', {}, 'Staff sign-in'),
+        h('p', {}, 'Use the Google account that holds your Cinnabar admin or owner role.'), choices),
+      h('div', { class: 'dashboard-guide' }, h('h2', {}, 'What’s inside'), h('dl', {},
+        h('div', {}, h('dt', {}, 'Roles'), h('dd', {}, 'Add or remove contributors. Owners also manage admins.')),
+        h('div', {}, h('dt', {}, 'History'), h('dd', {}, 'See who changed a role, when and why.')),
+        h('div', {}, h('dt', {}, 'Mod reviews'), h('dd', {}, 'Releases, reports and moderators are under ', h('a', { href: '/mods/#/staff/queue' }, 'Review in the marketplace'), '.'))))));
   }
 
   /** Tell a signed-in player why nothing is here, without naming who does have access. */
   function noAccess(token) {
     mount(token, h('section', { class: 'sidebox dashboard-login' }, h('h2', {}, 'No access'),
-      h('p', { class: 'gap' }, 'You’re signed in as ', h('strong', {}, account.email), ', which isn’t an admin or owner account.'),
+      h('p', {}, 'You’re signed in as ', h('strong', {}, account.email), ', which isn’t an admin or owner account.'),
       button('Use another account', signOut, 'btn primary', 'signout')));
   }
 
@@ -93,15 +98,14 @@
       const remove = (role, title) => button('Remove ' + title, () => roleForm(panel, { person, role }),
         'btn quiet', 'remove:' + role + ':' + (person.contributor_id || person.account_id));
       const note = noteOf(person);
-      return h('tr', {}, h('td', {}, h('strong', {}, nameOf(person)), note ? h('div', { class: 'small muted' }, note) : null),
-        h('td', {}, person.role === 'owner' ? h('div', {}, 'Owner') : person.role === 'admin' ? h('div', {}, 'Admin') : null,
-          person.contributor_id ? h('div', {}, 'Contributor') : null),
-        h('td', {}, h('div', { class: 'role-actions' }, person.contributor_id ? remove('contributor', 'Contributor') : null,
-          person.role === 'admin' && account.role === 'owner' ? remove('admin', 'Admin') : null)));
+      const actions = [person.contributor_id ? remove('contributor', 'Contributor') : null, person.role === 'admin' && account.role === 'owner' ? remove('admin', 'Admin') : null].filter(Boolean);
+      return [[h('strong', {}, nameOf(person)), note ? h('div', { class: 'small muted' }, note) : null],
+        h('div', { class: 'tags' }, person.role === 'owner' ? h('span', { class: 'tag' }, 'Owner') : person.role === 'admin' ? h('span', { class: 'tag' }, 'Admin') : null,
+          person.contributor_id ? h('span', { class: 'tag' }, 'Contributor') : null),
+        actions.length ? h('div', { class: 'role-actions' }, actions) : null];
     });
     roleForm(panel);
-    mount(token, h('div', { class: 'review-columns' }, h('div', { class: 'table-wrap' },
-      h('table', { class: 'role-table' }, h('thead', {}, h('tr', {}, ['Player', 'Roles', 'Actions'].map(label => h('th', {}, label)))), h('tbody', {}, rows))), panel));
+    mount(token, h('div', { class: 'review-columns' }, table(['Player', 'Roles', 'Actions'], rows, 'role-table'), panel));
   }
 
   /** What a role change does, in one line. */
@@ -169,12 +173,12 @@
     role.addEventListener('change', describe);
     describe();
     const form = h('form', { class: 'sidebox', onsubmit: submit },
-      h('h2', {}, removal ? 'Remove ' + (removal.role === 'admin' ? 'Admin' : 'Contributor') + ' from ' + nameOf(removal.person) + '?'
+      h('h2', {}, removal ? ['Remove ' + (removal.role === 'admin' ? 'Admin' : 'Contributor') + ' from ', h('span', { class: 'figure' }, nameOf(removal.person)), '?']
         : account.role === 'owner' ? 'Add a role' : 'Add a contributor'),
       removal ? null : [account.role === 'owner' ? h('label', { class: 'field gap', for: 'role-choice' }, 'Role', role) : null,
         h('label', { class: 'field gap', for: 'role-name' }, nameLabel, name)],
       about, h('label', { class: 'field gap', for: 'role-reason' }, 'Reason for the history', reason), error,
-      h('div', { class: 'row' }, save, removal ? button('Cancel', () => roleForm(panel), 'btn quiet', 'cancel') : null));
+      h('div', { class: 'review-actions' }, save, removal ? button('Cancel', () => roleForm(panel), 'btn quiet', 'cancel') : null));
     panel.replaceChildren(form);
     if (removal) reason.focus();
   }
@@ -185,17 +189,14 @@
     if (token !== generation) return;
     if (result.status !== 200) return mount(token, failure(result.body.error));
     if (!result.body.length) return mount(token, h('p', { class: 'empty' }, 'No role changes yet.'));
-    mount(token, h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {},
-      ['When', 'Who', 'Change', 'Player', 'Reason'].map(label => h('th', {}, label)))), h('tbody', {}, result.body.map(entry => h('tr', {},
-      h('td', {}, h('time', { datetime: new Date(entry.at).toISOString() }, new Date(entry.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))),
-      h('td', {}, entry.actor_name), h('td', {}, entry.action.charAt(0).toUpperCase() + entry.action.slice(1)),
-      h('td', {}, entry.target_name || (/^\d+$/.test(entry.target) ? 'Gamertag unavailable' : entry.target)), h('td', {}, entry.note)))))));
+    mount(token, table(['When', 'Who', 'Change', 'Player', 'Reason'], result.body.map(entry => [when(entry.at), entry.actor_name,
+      entry.action.charAt(0).toUpperCase() + entry.action.slice(1), entry.target_name || (/^\d+$/.test(entry.target) ? 'Gamertag unavailable' : entry.target), entry.note])));
   }
 
   /** Draw the account box and tabs for the current account; tabs exist only for someone who can use them. */
   function chrome(tab) {
     document.getElementById('account').replaceChildren(...(account ? [h('div', { class: 'account-details' },
-      h('span', { class: 'who small' }, account.username || account.email, h('small', {}, account.role)),
+      h('span', { class: 'who small' }, account.username || account.email, h('small', { class: 'role' }, account.role)),
       h('div', { class: 'account-actions' }, button('Sign out', signOut, 'btn quiet', 'account')))] : []));
     navigation.hidden = !canOpenDashboard(account);
     navigation.replaceChildren(...(navigation.hidden ? [] : [['roles', '#/', 'Roles'], ['history', '#/history', 'History']]

@@ -2,7 +2,7 @@
   'use strict';
   const M = window.CinnabarMarket;
   const C = window.CinnabarContent;
-  const { safeStorage, connect, h, button, showDashboardTab } = window.CinnabarPage;
+  const { safeStorage, connect, h, button, table, when, showDashboardTab } = window.CinnabarPage;
   const app = document.getElementById('app');
   const feedback = document.getElementById('feedback');
   const pageTitle = document.title; // Restored on every screen except a mod's own.
@@ -13,6 +13,8 @@
   const liveMode = backend.backend === 'http';
   let session = { account: null, library: [] };
   let sessionEpoch = 0;
+  let sessionFailed = false; // The last answer about the account was an error, which is not the same as being signed out.
+  let drawing = false; // A screen is on its way, so it is not known yet whether it will fail as a whole.
   let removingLibrary = false;
   let generation = 0;
   let query = '';
@@ -118,8 +120,44 @@
   /** Build a recoverable failure without treating the last cached catalogue as live. */
   function failure(message) {
     return h('section', { class: 'empty', role: 'alert' }, h('h2', {}, 'The marketplace could not load.'),
-      h('p', {}, message || 'Please retry.'), button('Try again', render, 'btn primary', 'retry'));
+      h('p', {}, message || 'Please retry.'), button('Try again', retry, 'btn primary', 'retry'));
   }
+
+  /** Read the account again and redraw, so one key recovers whichever of the two failed. */
+  async function retry() {
+    await loadSession(); await render();
+  }
+
+  /** Say that one mod is gone, which is not an outage: the way forward is the catalogue and not another try. */
+  function missingMod() {
+    document.title = 'Mod not found · Cinnabar';
+    return h('section', { class: 'empty' }, h('h2', {}, 'That mod isn’t here.'),
+      h('p', {}, 'It may have been removed or renamed, or the link may be mistyped.'),
+      h('a', { class: 'btn primary', href: '#/', 'data-focus-key': 'missing:browse' }, 'Browse mods'));
+  }
+
+  /** Count what a mod asks for, in words. */
+  function accessOf(mod) {
+    const count = (mod.capabilities || []).length;
+    return count ? count + (count === 1 ? ' permission' : ' permissions') : 'No permissions';
+  }
+
+  const isSensitive = mod => (mod.capabilities || []).some(name => M.capability(name)?.sensitive);
+  /** Mark a mod that asks for something sensitive wherever a player decides about it, not only in its list of permissions. */
+  const sensitiveTag = mod => isSensitive(mod) ? h('span', { class: 'tag sensitive' }, 'Sensitive') : null;
+
+  /** Write a file size to three figures or so, keeping the exact count for anyone comparing files. */
+  function sizeOf(bytes) {
+    if (!Number.isFinite(bytes)) return 'Not provided';
+    const exact = bytes.toLocaleString('en') + ' bytes';
+    return bytes < 1024 ? exact : (bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB') + ' (' + exact + ')';
+  }
+
+  const REASONS = { broken: 'It doesn’t work', advantage: 'Unfair advantage', malicious: 'Harmful', stolen: 'Someone else’s work', other: 'Something else' };
+  /** Let a long version break after its dots and dashes before anything else. */
+  const breakable = version => String(version).split(/(?<=[.-])/).flatMap((part, at) => at ? [h('wbr'), part] : [part]);
+  /** Start a word such as a role with a capital, for display only. */
+  const titled = word => String(word || '').charAt(0).toUpperCase() + String(word || '').slice(1);
 
   /** Cancel file work and forget the in-memory draft. */
   function discardDraft() {
@@ -132,7 +170,8 @@
   async function loadSession(expectedGeneration, current = () => true) {
     const response = await call('GET', '/me');
     if (!current() || (expectedGeneration !== undefined && expectedGeneration !== generation)) return { status: 0, stale: true, body: {} };
-    if (response.status !== 200) return response;
+    if (response.status !== 200) { sessionFailed = true; return response; }
+    sessionFailed = false;
     if (session.account?.id !== response.body.account?.id) {
       sessionEpoch++;
       closeUsername(); closeXbox(); discardDraft(); reviewNotes.clear();
@@ -219,23 +258,38 @@
     usernameInput.setAttribute('aria-invalid', 'true'); usernameInput.focus();
   }
 
-  /** Keep the shared site header and marketplace account/navigation consistent. */
-  function chrome(route) {
-    document.querySelector('.market-heading').classList.toggle('market-heading-compact', route.view === 'mod');
+  /**
+   * Draw the account, or what stands in for it. While the account cannot be read, signing in cannot work either, so that key is
+   * never offered then. A screen that failed as a whole has the one retry, which reads the account again as well.
+   */
+  function accountBox() {
     const box = document.getElementById('account');
     const account = session.account;
+    if (!account && sessionFailed && (drawing || app.querySelector('[role="alert"] button'))) return box.replaceChildren();
     box.replaceChildren(account ? h('div', { class: 'account-details' },
       h('span', { class: 'who small' }, account.username || button('Choose a username', openUsername, 'btn quiet', 'account:username'),
         h('small', { class: 'account-email' }, account.email),
-        previewMode || M.atLeast(account, 'moderator') ? h('small', {}, previewMode ? 'Preview account · ' + account.role : account.role) : null),
+        previewMode || M.atLeast(account, 'moderator') ? h('small', { class: 'role' }, previewMode ? 'Preview account · ' + account.role : account.role) : null),
       h('div', { class: 'account-actions' },
         button(account.xbox ? 'Xbox linked' : 'Link Xbox', openXbox, 'btn quiet', 'account:xbox'),
         button(previewMode ? 'Switch account' : 'Sign out', previewMode ? signIn : signOut, 'btn quiet', 'account')))
-      : button(previewMode ? 'Preview account' : 'Sign in with Google', signIn, 'btn quiet auth-provider', 'account'));
-    const links = [['catalogue', '#/', 'Explore'], ['library', '#/library', 'My library (' + session.library.length + ')']];
-    if (account) links.push(['mine', '#/mine', 'Your projects']);
+      : sessionFailed ? h('div', { class: 'account-details session-failed', role: 'alert' }, h('span', { class: 'who' }, 'Your account didn’t load.'), button('Try again', retry, 'btn quiet', 'account'))
+        : button(previewMode ? 'Preview account' : 'Sign in with Google', signIn, 'btn quiet auth-provider', 'account'));
+  }
+
+  /** Keep the shared site header and marketplace account/navigation consistent. */
+  function chrome(route) {
+    // Only the catalogue and the library open with the scene; every other screen leads with its own title.
+    if (['catalogue', 'library'].includes(route.view)) document.documentElement.removeAttribute('data-compact');
+    else document.documentElement.setAttribute('data-compact', route.view);
+    accountBox();
+    const account = session.account;
+    /** Mark the words a phone leaves out so that every tab stays on its screen. */
+    const wide = words => h('span', { class: 'wide' }, words);
+    const links = [['catalogue', '#/', 'Explore'], ['library', '#/library', [wide('My '), 'library ', h('span', { class: 'figure count' }, '(' + session.library.length + ')')]]];
+    if (account) links.push(['mine', '#/mine', [wide('Your '), 'projects']]);
     if (M.atLeast(account, 'moderator')) links.push(['staff', '#/staff/queue', 'Review']);
-    links.push(['submit', '#/submit', 'Publish a mod']);
+    links.push(['submit', '#/submit', ['Publish', wide(' a mod')]]);
     document.getElementById('navigation').replaceChildren(...links.map(([view, href, label]) => h('a', {
       href, 'aria-current': route.view === view ? 'page' : null, class: view === 'submit' ? 'publish-link' : '',
       'data-focus-key': 'nav:' + view,
@@ -440,12 +494,12 @@
 
   /** Show actual permissions with their client-owned descriptions. */
   function permissions(mod, grants) {
-    return h('ul', { class: 'perm-list' }, (mod.capabilities || []).length ? mod.capabilities.map(name => {
+    return h('ul', { class: 'perm-list' }, isSensitive(mod) ? h('li', { class: 'muted' }, 'Sensitive permissions can affect combat, movement or your controls.') : null, (mod.capabilities || []).length ? mod.capabilities.map(name => {
       const cap = M.capability(name);
-      return h('li', {}, h('span', { class: 'checkline' }, icon('shield'), cap ? cap.label : name),
+      return h('li', {}, h('span', { class: 'checkline' }, icon('shield'), cap ? cap.label : name, cap?.sensitive ? h('span', { class: 'tag sensitive' }, 'Sensitive') : null),
         cap ? h('span', { class: 'muted' }, cap.description) : null,
         name === 'commands' && grants?.commands ? h('p', { class: 'permission-value' }, grants.commands.join(', ')) : null);
-    }) : h('li', { class: 'muted' }, 'No optional permissions declared.'));
+    }) : h('li', { class: 'muted' }, 'This mod doesn’t ask for any permissions.'));
   }
 
   /** Show where a release stands in staff review; staff check each file by hand before it goes live. */
@@ -453,7 +507,9 @@
     const state = C.releaseState(version);
     return h('section', { class: 'review-status', 'aria-label': 'Review status' },
       h('div', { class: 'row between' }, h('h3', {}, 'Review'), h('span', { class: 'tag ' + state.tone }, state.label)),
-      h('p', { class: 'small muted' }, 'Staff review every release by hand before it goes live. Cinnabar asks before enabling permissions.'));
+      h('p', { class: 'small muted' }, (version.publication === 'automatic' && version.status === 'approved'
+        ? 'An automatic check published this release before staff started reviewing every release by hand.'
+        : 'Staff review every release by hand before it goes live.') + ' Cinnabar asks you before it turns on any permission.'));
   }
 
   /** Display only safe API-derived or locally re-encoded gallery images; private previews include credentials. */
@@ -461,14 +517,18 @@
     const gallery = h('div');
     const images = (Array.isArray(mod.gallery) ? mod.gallery : []).filter(item => C.imageUrl(item.url));
     if (!images.length) return h('p', { class: 'gallery-empty small muted' }, 'No screenshots uploaded.');
-    const error = h('p', { class: 'notice', hidden: true, role: 'status' }, 'This image is unavailable. Refresh your session or the release status to retry.');
+    let shown = 0;
+    const error = h('div', { class: 'notice', hidden: true, role: 'status' }, h('p', {}, 'This picture didn’t load. Check your connection and try again' + (images.length > 1 ? ', or choose another one.' : '.')),
+      button('Try again', () => show(shown), 'btn quiet', 'gallery:retry'));
     const picture = h('img', { class: 'gallery-picture', alt: images[0].alt || '', referrerpolicy: 'no-referrer',
       crossorigin: images[0].private ? 'use-credentials' : null,
       onerror: () => { picture.hidden = true; error.hidden = false; } });
     const caption = h('p', { class: 'gallery-caption' });
-    const show = image => { picture.hidden = false; error.hidden = true; picture.alt = image.alt || ''; picture.src = C.imageUrl(image.url); caption.textContent = image.caption || ''; };
-    show(images[0]);
-    gallery.append(picture, error, caption, h('div', { class: 'gallery-thumbs' }, images.map((image, i) => button(image.caption || 'Image ' + (i + 1), () => show(image), 'btn quiet', 'gallery:' + i))));
+    /** Show one picture and mark its key. */
+    const show = index => { const image = images[shown = index]; keys.forEach((key, at) => key.setAttribute('aria-pressed', String(at === index))); picture.hidden = false; error.hidden = true; picture.alt = image.alt || ''; picture.src = C.imageUrl(image.url); caption.textContent = image.caption || ''; };
+    const keys = images.length > 1 ? images.map((image, i) => button(image.caption || 'Picture ' + (i + 1), () => show(i), 'btn quiet', 'gallery:' + i)) : [];
+    show(0);
+    gallery.append(picture, error, caption, h('div', { class: 'gallery-thumbs', hidden: !keys.length }, keys));
     return gallery;
   }
 
@@ -542,6 +602,11 @@
     if (token !== generation) return;
     if (response.status !== 200) return mount(token, failure(response.body.error));
     const mods = response.body;
+    // An empty library has nothing to search or filter, so it is only a way to fill it.
+    if (libraryOnly && !session.library.length) return mount(token, h('section', { class: 'empty' }, h('h2', {}, 'Your library is empty.'),
+      h('p', {}, session.account ? 'Add a mod from its page and it shows up here.' : 'Sign in to keep the mods you add. Browsing needs no account.'),
+      session.account ? h('a', { class: 'btn primary', href: '#/', 'data-focus-key': 'catalog:recovery' }, 'Browse mods')
+        : button(previewMode ? 'Choose a preview account' : 'Sign in with Google', signIn, 'btn primary', 'catalog:recovery')));
     const saved = new Set(session.library.filter(item => !item.pulled).map(item => item.slug));
     const rail = h('aside', { 'aria-label': 'Filter mods' });
     const grid = h('div', { class: 'catalog-grid', 'aria-label': libraryOnly ? 'Saved mods' : 'Mod results' });
@@ -551,18 +616,20 @@
     const sort = h('select', { 'aria-label': 'Sort mods', onchange: event => { order = event.target.value; results(); } },
       h('option', { value: 'recommended' }, 'Recommended'), h('option', { value: 'name' }, 'Name: A–Z'));
     sort.value = order;
+    const listed = mods.filter(mod => !libraryOnly || saved.has(mod.slug));
     const categoryButtons = ['all', ...C.CATEGORIES].map(category =>
-      [category, button(category === 'all' ? 'All mods' : category, () => { selectedCategory = category; results(); }, '', 'category:' + category)]);
-    rail.append(h('div', { class: 'filter-section' }, h('p', { class: 'filter-title' }, 'Categories'),
-      h('div', { class: 'filters' }, categoryButtons.map(([, control]) => control))),
-    h('div', { class: 'filter-section' },
-      h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: limited, onchange: event => { limited = event.target.checked; results(); } }), 'No gameplay changes')));
+      [category, button([category === 'all' ? 'All mods' : category, h('span', { class: 'filter-count' },
+        ' ' + listed.filter(mod => category === 'all' || C.category(mod) === category).length)],
+      () => { selectedCategory = category; results(); }, '', 'category:' + category)]);
+    rail.append(h('p', { class: 'filter-title' }, 'Categories'), h('div', { class: 'filters' }, categoryButtons.map(([, control]) => control)));
+    const options = h('div', { class: 'catalog-options' },
+      h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: limited, onchange: event => { limited = event.target.checked; results(); } }), 'No gameplay changes'), sort);
 
     /** Update just the results, keeping search, filter focus and selection intact. */
     function results() {
       let visible = M.filterMods(mods, query).filter(mod => (!libraryOnly || saved.has(mod.slug)) &&
         (selectedCategory === 'all' || C.category(mod) === selectedCategory) &&
-        (!limited || !mod.capabilities.some(name => M.capability(name)?.sensitive)));
+        (!limited || !isSensitive(mod)));
       if (order === 'name') visible = visible.slice().sort((a, b) => a.name.localeCompare(b.name));
       categoryButtons.forEach(([category, control]) => { control.className = category === selectedCategory ? 'active' : ''; control.setAttribute('aria-pressed', String(category === selectedCategory)); });
       grid.replaceChildren(...visible.map(mod => h('article', { class: 'mod-card' },
@@ -571,7 +638,8 @@
             h('span', { class: 'small muted' }, 'by ' + mod.creator_name)),
           h('p', { class: 'mod-card-summary' }, mod.summary),
           h('span', { class: 'mod-category' }, C.category(mod)),
-          h('span', { class: 'release-version', 'aria-label': 'Version ' + mod.version }, mod.version)),
+          h('span', { class: 'mod-access' }, accessOf(mod), sensitiveTag(mod)),
+          h('span', { class: 'release-version' }, h('span', { class: 'visually-hidden' }, 'Version '), breakable(mod.version))),
         libraryOnly ? removalControl(session.library.find(item => item.slug === mod.slug), 'btn quiet library-remove') : null)));
       if (libraryOnly) {
         for (const selection of session.library.filter(item => item.pulled || !mods.some(mod => mod.slug === item.slug))) {
@@ -582,15 +650,14 @@
       }
       const total = grid.querySelectorAll('.mod-card').length;
       count.textContent = total + ' mod' + (total === 1 ? '' : 's');
-      if (!grid.childNodes.length) grid.append(h('div', { class: 'empty' }, h('h2', {}, libraryOnly ? 'Your library is empty.' : 'No mods match.'),
-        h('p', {}, libraryOnly ? 'Explore the catalogue and inspect a mod before adding it.' : 'Try another search or category.'),
+      if (!grid.childNodes.length) grid.append(h('div', { class: 'empty' }, h('h2', {}, 'No mods match.'),
+        h('p', {}, 'Try another search or category.'),
         button('Clear filters', () => { query = ''; selectedCategory = 'all'; limited = false; search.value = ''; render(); }, 'btn quiet', 'catalog:recovery')));
     }
-    const content = h('div', { class: 'catalog-results' }, h('div', { class: 'search-tools' }, h('label', { class: 'search-wrap' }, icon('search'), search), sort),
+    const content = h('div', { class: 'catalog-results' },
       h('div', { class: 'catalog-count' }, libraryOnly ? h('h2', {}, 'Your library') : null, count),
-      libraryOnly ? h('p', { class: 'small muted' }, 'Removing a library selection stops queued delivery. Manage installed mods in Cinnabar.') : null, grid);
-    mount(token, h('section', { class: 'catalog-layout' }, rail, content)); results();
-    if (libraryOnly && !session.account) announce('Choose an account to keep a library. Browsing is public.');
+      grid, libraryOnly ? h('p', { class: 'small muted' }, 'Mods you remove here won’t be sent to Cinnabar. To remove one you already have, open Cinnabar.') : null);
+    mount(token, h('section', { class: 'catalog-layout' }, h('label', { class: 'search-wrap' }, icon('search'), search), rail, options, content)); results();
   }
 
   /** Bind removal to the exact saved selection, including unavailable catalogue entries. */
@@ -603,9 +670,10 @@
   /** Draw a project page with gallery, safe description, versions and permissions. */
   async function project(token, route) {
     const response = await call('GET', '/mods/' + encodeURIComponent(route.slug));
+    if (response.status === 404) return mount(token, missingMod());
     if (response.status !== 200) return mount(token, failure(response.body.error));
     const mod = response.body;
-    const content = h('div');
+    const content = h('div', { class: 'project-content' });
     const tabs = h('nav', { class: 'tabs', 'aria-label': 'Project information' });
     const add = button('Add to Cinnabar', () => addToLibrary(mod, add), 'cta full', 'project:add');
     const sidebar = h('aside', { class: 'stack project-sidebar' },
@@ -613,27 +681,31 @@
         h('p', { class: 'small muted install-caption' }, 'Enable it in Settings → Mods.'),
         h('dl', { class: 'fact-list' }, h('div', {}, h('dt', {}, 'Version'), h('dd', {}, mod.version)),
           h('div', {}, h('dt', {}, 'License'), h('dd', {}, mod.license || 'Not provided')))),
-      h('details', { class: 'sidebox permission-disclosure' }, h('summary', {}, 'Permissions (' + (mod.capabilities || []).length + ')'),
-        h('p', { class: 'small muted' }, 'You choose what to allow in Cinnabar.'), permissions(mod, mod.grants)),
+      h('details', { class: 'sidebox permission-disclosure' }, h('summary', {}, h('span', { class: 'permission-title' }, 'Permissions (' + (mod.capabilities || []).length + ')', sensitiveTag(mod)),
+        h('span', { class: 'permission-names' }, (mod.capabilities || []).map(name => M.capability(name)?.label || name).join(', ') || 'None asked for')),
+        h('p', { class: 'small muted' }, 'You choose what to allow in Cinnabar.'), permissions(mod, mod.grants)));
+    const report = button('Report a concern', () => reportForm(mod, content, report, () => { select('description'); report.focus(); }), 'btn quiet report-link', 'project:report');
+    const actions = h('div', { class: 'project-actions' },
       M.atLeast(session.account, 'moderator') && mod.version_id ? h('a', { class: 'btn quiet', href: '#/staff/queue/' + mod.version_id }, 'Review this release') : null,
       M.can(session.account, 'hide', { listing: mod }).ok
         ? button('Remove from marketplace', () => removeListingForm(mod, content, () => select('description')), 'btn quiet', 'project:remove') : null,
-      button('Report a concern', () => reportForm(mod, content), 'btn quiet report-link', 'project:report'));
+      report);
     /** Keep the selected information tab local so it does not discard catalogue state. */
     function select(tab) {
-      buttons.forEach(([name, control]) => control.classList.toggle('active', name === tab));
+      report.hidden = false;
+      buttons.forEach(([name, control]) => { control.classList.toggle('active', name === tab); control.setAttribute('aria-pressed', String(name === tab)); });
       if (tab === 'versions') {
-        content.replaceChildren(h('h2', {}, 'Releases'), h('div', { class: 'table-wrap gap' }, h('table', {},
-          h('thead', {}, h('tr', {}, h('th', {}, 'Version'), h('th', {}, 'Status'), h('th', {}, 'Reviewed by'), h('th', {}, 'Release notes'))),
-          h('tbody', {}, (mod.history || []).map(version => h('tr', {}, h('td', {}, version.version),
-            h('td', {}, version.pulled ? 'Pulled' : version.publication === 'automatic' ? 'Published automatically' : 'Approved'),
-            h('td', {}, (version.reviewers || []).join(', ') || (version.publication === 'automatic' ? 'Automatic checks' : 'Not provided')), h('td', {}, version.notes || 'Not provided')))))));
+        content.replaceChildren(h('h2', {}, 'Releases'), table(['Version', 'Status', 'Reviewed by', 'Release notes'], (mod.history || []).map(version => [version.version,
+          h('span', { class: 'tag ' + (version.pulled ? 'error' : 'good') }, version.pulled ? 'Pulled' : version.publication === 'automatic' ? 'Published automatically' : 'Approved'),
+          (version.reviewers || []).join(', ') || (version.publication === 'automatic' ? 'Automatic checks' : 'Not provided'), version.notes || 'Not provided'])));
       } else if (tab === 'permissions') {
         content.replaceChildren(h('h2', {}, 'Permissions'), permissions(mod, mod.grants),
-          reviewStatus(mod),
-          h('dl', { class: 'facts' }, h('dt', {}, 'SHA-256'), h('dd', {}, mod.sha256), h('dt', {}, 'Size'), h('dd', {}, mod.bytes + ' bytes')));
+          // A mod only has a public page once its release was approved, and the public answer does not repeat that.
+          reviewStatus({ status: 'approved', ...mod }),
+          h('dl', { class: 'facts' }, h('dt', {}, 'SHA-256'), h('dd', { class: 'digest' }, mod.sha256), h('dt', {}, 'Size'), h('dd', {}, sizeOf(mod.bytes))));
       } else {
-        content.replaceChildren(galleryView(mod), C.markdown(document, mod.description));
+        const gallery = galleryView(mod), description = C.markdown(document, mod.description);
+        content.replaceChildren(...(gallery.matches('.gallery-empty') ? [description, gallery] : [gallery, description]));
         const source = C.externalUrl(mod.source);
         if (source) content.append(h('a', { class: 'btn quiet gap', href: source, rel: 'noopener noreferrer' }, 'View source'));
       }
@@ -643,15 +715,16 @@
     tabs.append(...buttons.map(([, control]) => control));
     select('description');
     mount(token, h('section', {}, h('a', { class: 'back', href: '#/' }, 'Back to mods'),
-      h('div', { class: 'project-heading' }, modIcon(mod), h('div', {}, h('h1', {}, mod.name), h('p', {}, mod.summary),
-        h('div', { class: 'tags' }, h('span', { class: 'small muted' }, 'by ' + mod.creator_name), h('span', { class: 'tag' }, C.category(mod))))), tabs, h('div', { class: 'detail-layout' }, content, sidebar)));
+      h('div', { class: 'detail-layout project' }, h('div', { class: 'project-heading' }, modIcon(mod), h('div', {}, h('h1', {}, mod.name), h('p', {}, mod.summary),
+        h('div', { class: 'tags' }, h('span', { class: 'small muted' }, 'by ' + mod.creator_name), h('span', { class: 'tag' }, C.category(mod))))), sidebar, tabs, content, actions)));
     document.title = mod.name + ' · Cinnabar';
   }
 
   /** Report a selected release with a labelled inline form and server error recovery. */
-  function reportForm(mod, content) {
+  function reportForm(mod, content, opener, cancel) {
     if (!session.account) return signIn();
-    const reason = h('select', { id: 'report-reason' }, M.REPORT_REASONS.map(value => h('option', { value }, value)));
+    opener.hidden = true; // It would only open the form that is already here.
+    const reason = h('select', { id: 'report-reason' }, M.REPORT_REASONS.map(value => h('option', { value }, REASONS[value] || value)));
     const details = h('textarea', { id: 'report-details', minlength: 10, maxlength: 1000, required: true });
     const error = h('p', { class: 'error', role: 'alert' });
     content.replaceChildren(h('h2', {}, 'Report ' + mod.name), h('form', { class: 'gap', onsubmit: async event => {
@@ -660,7 +733,7 @@
       if (result.status !== 200) { error.textContent = result.body.error; return; }
       announce('Report received.'); render();
     } }, h('label', { class: 'field', for: 'report-reason' }, 'Reason', reason),
-    h('label', { class: 'field', for: 'report-details' }, 'What happened?', details), error, h('button', { class: 'btn primary', type: 'submit' }, 'Send report')));
+    h('label', { class: 'field', for: 'report-details' }, 'What happened?', details), error, h('div', { class: 'review-actions' }, h('button', { class: 'btn primary', type: 'submit' }, 'Send report'), button('Cancel', cancel, 'btn quiet', 'report:cancel'))));
     reason.focus();
   }
 
@@ -941,14 +1014,12 @@
       reviewStatus(selected), selected.note ? h('p', { class: 'notice gap' }, 'Staff note: ' + selected.note) : null,
       h('div', { class: 'detail-layout gap' }, h('div', {}, galleryView(selected), C.markdown(document, selected.description)),
         h('div', {}, h('h3', {}, 'Requested permissions'), permissions(selected, selected.grants),
-          h('dl', { class: 'facts' }, h('dt', {}, 'SHA-256'), h('dd', {}, selected.sha256))))) : null;
+          h('dl', { class: 'facts' }, h('dt', {}, 'SHA-256'), h('dd', { class: 'digest' }, selected.sha256))))) : null;
     mount(token, h('section', {}, h('div', { class: 'editor-heading' }, h('h1', {}, 'Your projects'), h('a', { href: '#/submit', class: 'btn primary' }, 'Prepare a release')),
-      refreshControls(), result.body.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Project', 'Version', 'Progress', 'Staff note'].map(label => h('th', {}, label)))),
-        h('tbody', {}, result.body.map(version => {
-          const state = C.releaseState(version);
-          return h('tr', {}, h('td', {}, h('a', { href: '#/mine/' + version.id }, version.name)), h('td', {}, version.version),
-            h('td', { class: state.tone }, state.label), h('td', {}, version.note || '—'));
-        })))) : h('p', { class: 'empty' }, 'No submitted releases yet. Your draft is available in Publish a mod.'), detail));
+      refreshControls(), result.body.length ? table(['Project', 'Version', 'Progress', 'Staff note'], result.body.map(version => {
+        const state = C.releaseState(version);
+        return [h('a', { class: 'row-link', href: '#/mine/' + version.id }, version.name), version.version, h('span', { class: 'tag ' + state.tone }, state.label), version.note];
+      })) : h('p', { class: 'empty' }, 'No submitted releases yet. Your draft is available in Publish a mod.'), detail));
   }
 
   /** Require staff identity and preserve each failed workspace request as an error state. */
@@ -1025,7 +1096,7 @@
         diff.commands ? h('div', { class: 'code-block gap' }, 'Commands added: ' + (diff.commands.added.join(', ') || 'None') + '\nCommands removed: ' + (diff.commands.removed.join(', ') || 'None'))
           : h('p', { class: 'warning small gap' }, 'This API response does not include command-value changes. Compare the exact grant lists before approving.'),
         diff.expanded ? h('p', { class: 'warning small gap' }, 'This release asks for more than the last approved one.') : null) : null,
-      h('dl', { class: 'facts' }, h('dt', {}, 'Artifact SHA-256'), h('dd', {}, version.sha256),
+      h('dl', { class: 'facts' }, h('dt', {}, 'Artifact SHA-256'), h('dd', { class: 'digest' }, version.sha256),
         h('dt', {}, 'Approvals'), h('dd', {}, version.approvals.map(person => person.username || 'Cinnabar player').join(', ') || 'None'),
         h('dt', {}, 'Source'), h('dd', {}, C.externalUrl(version.source) ? h('a', { href: C.externalUrl(version.source), rel: 'noopener noreferrer' }, version.source) : 'Not linked'))),
     h('aside', { class: 'verdict' }, h('h3', {}, 'Decision'), h('p', { class: 'small muted gap' }, approve.ok ? 'Download the component and check it on your own device. Compare the file, permissions and description before approving.' : approve.reason),
@@ -1034,7 +1105,7 @@
       h('p', { class: 'small muted gap' }, 'No self-review. Every decision is tied to this version.'))));
     body.append(h('div', { class: 'review-layout' }, h('aside', { class: 'queue' }, queue.map(entry => h('a', {
       href: '#/staff/queue/' + entry.id, class: entry.id === id ? 'active' : '', 'data-focus-key': 'queue:' + entry.id,
-    }, modIcon(entry), h('strong', {}, entry.name + ' ' + entry.version), h('span', { class: 'tag' }, M.RUNGS[entry.reach] || 'Unknown'),
+    }, modIcon(entry), h('strong', {}, entry.name + ' ', h('span', {}, breakable(entry.version))), h('span', { class: 'tag' }, M.RUNGS[entry.reach] || 'Unknown'),
     h('p', { class: 'small muted' }, entry.creator_name), h('p', { class: 'small' }, C.releaseState(entry).label)))), review));
   }
 
@@ -1058,8 +1129,9 @@
         const result = await call('POST', '/staff/mods/' + encodeURIComponent(report.slug) + '/hide', { hidden: true, reason: note.value });
         if (result.status !== 200) { error.textContent = result.body.error; return; } render(); announce(report.name + ' was removed from the marketplace.');
       }));
-      return h('article', { class: 'sidebox' }, h('h2', {}, report.name + ' ' + report.version),
-        h('p', { class: 'small muted gap' }, report.reason + ' · ' + report.reporter_name + ' · ' + report.status), h('p', { class: 'gap' }, report.details),
+      return h('article', { class: 'sidebox' }, h('h2', { class: 'release-name' }, report.name + ' ' + report.version),
+        h('p', { class: 'tags' }, h('span', { class: 'tag ' + (report.status === 'resolved' ? 'good' : 'warning') }, titled(report.status)),
+          h('span', { class: 'small muted' }, (REASONS[report.reason] || report.reason) + ' · ' + report.reporter_name)), h('p', { class: 'gap' }, report.details),
         report.status === 'resolved' ? h('p', { class: 'small gap' }, report.resolved_by_name + ': ' + report.resolution) : h('label', { class: 'field gap' }, 'Resolution or removal reason', note), actions, error);
     })));
   }
@@ -1067,11 +1139,10 @@
   /** Expose role administration while keeping the API as the authorization boundary. */
   function staffPeople(body, people) {
     const name = h('input', { id: 'staff-name', required: true, maxlength: 64 });
-    const role = h('select', { id: 'staff-role' }, (session.account.role === 'owner' ? ['player', 'moderator', 'admin'] : ['player', 'moderator']).map(value => h('option', { value }, value)));
+    const role = h('select', { id: 'staff-role' }, (session.account.role === 'owner' ? ['player', 'moderator', 'admin'] : ['player', 'moderator']).map(value => h('option', { value }, titled(value))));
     const reason = h('textarea', { id: 'staff-reason', required: true, maxlength: 2000 });
     const error = h('p', { class: 'error', role: 'alert' });
-    body.append(h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Username'), h('th', {}, 'Role'))),
-      h('tbody', {}, people.map(person => h('tr', {}, h('td', {}, person.username || 'Cinnabar player'), h('td', {}, person.role)))))),
+    body.append(table(['Username', 'Role'], people.map(person => [person.username || 'Cinnabar player', titled(person.role)]), 'short'),
     M.atLeast(session.account, 'admin') ? h('form', { class: 'sidebox gap', onsubmit: async event => {
       event.preventDefault(); const result = await call('POST', '/staff/people/role', { username: name.value, role: role.value, reason: reason.value });
       if (result.status !== 200) { error.textContent = result.body.error; return; } await loadSession(); render(); announce('Staff assignment updated.');
@@ -1086,10 +1157,9 @@
     const latest = new Map();
     for (const entry of entries) if ((entry.action === 'hid listing' || entry.action === 'restored listing') && !latest.has(entry.target)) latest.set(entry.target, entry);
     const restorable = M.can(session.account, 'restore').ok ? new Set([...latest.values()].filter(entry => entry.action === 'hid listing')) : new Set();
-    const columns = ['Who', 'Action', 'Target', 'Note'].concat(restorable.size ? ['Restore'] : []);
-    body.append(entries.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, columns.map(name => h('th', {}, name)))),
-      h('tbody', {}, entries.map(entry => h('tr', {}, h('td', {}, entry.actor_name), h('td', {}, entry.action), h('td', {}, entry.target_name || entry.target), h('td', {}, entry.note),
-        restorable.size ? h('td', {}, restorable.has(entry) ? restoreControl(entry.target) : null) : null)))))
+    const columns = ['When', 'Who', 'Action', 'Target', 'Note'].concat(restorable.size ? ['Restore'] : []);
+    body.append(entries.length ? table(columns, entries.map(entry => [when(entry.at), entry.actor_name, titled(entry.action), entry.target_name || entry.target, entry.note,
+      ...(restorable.size ? [restorable.has(entry) ? restoreControl(entry.target) : null] : [])]))
       : h('p', { class: 'empty' }, 'No audit entries.'));
   }
 
@@ -1144,6 +1214,7 @@
     window.clearTimeout(refreshTimer);
     const token = ++generation;
     const route = M.parseRoute(location.hash);
+    drawing = true;
     chrome(route);
     document.title = pageTitle;
     try {
@@ -1153,7 +1224,7 @@
       else if (route.view === 'mine') await mine(token, route);
       else await staff(token, route);
     } catch (_) { mount(token, failure('The response could not be displayed. Please retry.')); }
-    if (token === generation) promptUsername();
+    if (token === generation) { drawing = false; if (sessionFailed) accountBox(); promptUsername(); }
     scheduleRefresh(token, route);
   }
 
@@ -1191,5 +1262,9 @@
     announce(Object.hasOwn(messages, signInError) ? messages[signInError] : 'Sign-in could not finish. Please retry.', true);
     history.replaceState(null, '', location.pathname + location.hash);
   }
-  loadSession().then(result => { if (result.status !== 200) announce(result.body.error, true); return render(); });
+  loadSession().then(async result => {
+    await render();
+    // A screen that already explains the failure, with a retry, is not repeated in the message line.
+    if (result.status !== 200 && !document.querySelector('#app [role="alert"] button, .session-failed')) announce(result.body.error, true);
+  });
 })();

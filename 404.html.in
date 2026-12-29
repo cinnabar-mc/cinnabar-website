@@ -9,6 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preload" href="/assets/fonts/silkscreen-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/silkscreen-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
   <style>
     @@SITE_HEADER_STYLES@@
@@ -16,19 +17,30 @@
     * { box-sizing: border-box; }
     html { background: var(--ground); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     /* This page answers any missing address, so every link and asset on it is absolute. */
-    body { display: grid; grid-template-rows: 1fr auto; min-height: 100svh; margin: 0; background: var(--ground); color: var(--ink); font: 400 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+    body { display: flex; flex-direction: column; min-height: 100svh; margin: 0; background: var(--ground); color: var(--ink); font: 400 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
     p, h1 { margin: 0; }
     a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-    .lost { display: grid; align-content: center; justify-items: center; gap: 24px; width: min(100% - 2 * var(--gutter), 760px); margin-inline: auto; padding-block: calc(var(--site-header-height) + 64px) 96px; text-align: center; }
-    .lost h1 { justify-self: stretch; font: 700 32px/1 var(--pixel); text-transform: uppercase; letter-spacing: 0; -webkit-font-smoothing: none; text-wrap: balance; }
-    .lost p { max-width: 48ch; color: var(--soft); text-wrap: pretty; }
+    /* The home page's world as one still frame: no effects and nothing that moves. It fades into the ground above the footer. */
+    .lost { position: relative; isolation: isolate; flex: 1; display: grid; align-content: center; justify-items: center; gap: 24px; min-height: 520px; padding: calc(var(--site-header-height) + 40px) var(--gutter) 160px; overflow: clip; text-align: center; }
+    .lost > * { width: min(100%, 760px); }
+    .lost > .scene { position: absolute; inset: 0; z-index: -1; width: auto; overflow: hidden; }
+    .scene canvas { position: absolute; left: 0; top: 0; image-rendering: crisp-edges; image-rendering: pixelated; }
+    .lost h1 { font: 700 32px/1 var(--pixel); text-transform: uppercase; letter-spacing: 0; -webkit-font-smoothing: none; text-wrap: balance; }
+    .lost p { max-width: 429px; color: var(--ink); text-wrap: balance; text-shadow: 0 1px 2px var(--ground), 0 0 12px var(--ground); }
     .lost nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
-    .lost nav a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 14px; border: 4px solid; border-image: var(--box) 4 fill / 4px stretch; color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; transition: color .12s steps(2, end); }
+    .lost nav a { display: inline-flex; align-items: center; min-height: 56px; padding: 0 16px; border: 4px solid; border-image: var(--box-control) 4 fill / 4px stretch; color: var(--ink); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; transition: color .12s steps(2, end); }
     .lost nav a:hover { border-image-source: var(--box-hover); color: var(--ink); }
+    .lost nav a:first-child { border-image-source: var(--box-ink); color: var(--ground); }
+    .lost nav a:first-child:hover { filter: brightness(1.08); }
+    .lost nav a:first-child::before { content: ""; flex: none; width: 6px; height: 10px; margin-right: 12px; background: var(--cinnabar-red); clip-path: polygon(0 0, 2px 0, 2px 2px, 4px 2px, 4px 4px, 6px 4px, 6px 6px, 4px 6px, 4px 8px, 2px 8px, 2px 10px, 0 10px); }
     .lost nav a:active { transform: translateY(2px); }
-    footer { width: min(100% - 2 * var(--gutter), var(--page)); margin-inline: auto; padding-block: 24px 40px; color: var(--quiet); font: 400 14px/1.5 var(--sans); text-align: center; }
     @media (max-width: 900px) {
       .lost h1 { font-size: 24px; }
+    }
+    @media (max-width: 480px) {
+      .lost { align-content: start; padding-top: calc(var(--site-header-height) + 72px); }
+      .lost nav { display: grid; justify-self: stretch; }
+      .lost nav a { justify-content: center; }
     }
     @media (forced-colors: active) {
       .lost nav a { border: 2px solid CanvasText; border-image: none; }
@@ -39,10 +51,12 @@
   <a class="skip-to-content" href="#content">Skip to content</a>
   @@SITE_HEADER@@
   <main class="lost" id="content">
-    <h1 class="rule-title">Page not found</h1>
-    <p>There is nothing at this address. It may have moved, or the link may be mistyped.</p>
+    <div class="scene" aria-hidden="true"><canvas data-scene="surface" data-ore="right" data-parallax="off" data-still width="320" height="180"></canvas></div>
+    <h1 class="rule-title" data-clear-sky>Page not found</h1>
+    <p data-clear-sky>There is nothing at this address. It may have moved, or the link may be mistyped.</p>
     <nav aria-label="Site pages"><a href="/">Home</a><a href="/mod/">Official Mod</a><a href="/docs/modding/">Docs</a></nav>
   </main>
-  <footer><p>Not affiliated with Mojang or Microsoft.</p></footer>
+  @@SITE_FOOTER@@
+  <script src="/arcade-scene.js" defer></script>
 </body>
 </html>

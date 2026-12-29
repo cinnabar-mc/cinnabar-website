@@ -54,4 +54,4 @@ Static pages served from a Cloudflare static-assets Worker. Live aggregates come
 
 ## Accessibility & Inclusion
 
-Keep the existing keyboard support: the channel menu's arrow keys, Home, End and Escape, chart inspection as a slider with arrows, Page Up and Page Down, and Home and End, a skip link as the first Tab stop on every page, focus-visible states and 44px targets. Keep the layout reflowing at 320px, real edges under forced colours, and reduced-motion respect in any motion added. Live numbers are not announced as they refresh.
+Keep the existing keyboard support: the channel menu's arrow keys, Home, End and Escape, chart inspection as a slider with arrows, Page Up and Page Down, and Home and End, a skip link as the first Tab stop on every page, focus-visible states, and targets of 48px on touch screens and at least 44px elsewhere. Keep the layout reflowing at 320px, real edges under forced colours, and reduced-motion respect in any motion added. Live numbers are not announced as they refresh.

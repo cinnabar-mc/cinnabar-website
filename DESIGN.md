@@ -70,10 +70,10 @@ typography:
     fontWeight: 400
     lineHeight: 1.05
     letterSpacing: "0em"
-  score-pixel:
-    fontFamily: "Silkscreen, ui-monospace, monospace"
+  score:
+    fontFamily: "Archivo, system-ui, sans-serif"
     fontSize: "24px"
-    fontWeight: 700
+    fontWeight: 800
     lineHeight: 1
     letterSpacing: "0em"
     fontFeature: "'tnum' 1"
@@ -392,10 +392,10 @@ With ground, the five night blues and star, these make the full sixteen-colour s
 - **Section Title** (Silkscreen 700, 32px, 1; 24px at ≤900px): cabinet and section titles, uppercase, flanked by the title rule.
 - **Stage Numeral** (Silkscreen 700, 64px, 0.82 on `/mod/`, 48px there on phones; 48px in the home install dialog, 32px there on phones): the oversized numbers of install stages, in Red Text.
 - **Pixel Title** (Silkscreen 400–700, 24px): the WARNING title, module group names, fact titles, stage names, dialog titles and marketplace panel headings.
-- **Score** (Silkscreen 700, 24px, tabular): the numbers in the score line.
-- **Pixel Label** (Silkscreen 400, 16px, 1, uppercase): nav, score labels, key labels, chart axes, tabs, captions on frames, table headers and part titles in the book's sidebar.
+- **Score** (Archivo 800, 24px, width 108%, tabular): the numbers in the score line. Chart axes are Archivo 500 at 14px and the chart's range keys Archivo 600 at 16px.
+- **Pixel Label** (Silkscreen 400, 16px, 1, uppercase): nav, score labels, key labels, tabs, captions on frames, table headers and part titles in the book's sidebar.
 - **Reading Headline** (Archivo 800, clamp(30px, 2.8vw, 38px), 1.08, width 108%): chapter titles in the book. Chapter h2s are Archivo 700 at 24px, opened by a dashed line-strong rule.
-- **Body** (Archivo 400, 17px, 1.6): lead prose and stats. The book reads at 16px with a line height of 1.65–1.68 in a 64ch column, and the marketplace's markdown is capped at 64ch.
+- **Body** (Archivo 400, 17px, 1.6): lead prose and stats. The book reads at 16px with a line height of 1.65–1.68 in a 600px column, and the marketplace's markdown is capped at 643px.
 - **Body Compact** (Archivo 400, 16px, 1.55): the warning text, stage text and `/mod/` body.
 - **Control** (Archivo 600, 16px, 1.2): platform keys and download options. Module slots use the same weight at 15px. Marketplace controls are Archivo 500 at 15px.
 - **Mono** (JetBrains Mono 400, 14px, 1.5; 13.5px in code blocks): commands, code, version strings and counts.
@@ -403,20 +403,23 @@ With ground, the five night blues and star, these make the full sixteen-colour s
 ### Named Rules
 **The Grid Multiple Rule.** Silkscreen is set only at 16, 24, 32, 48 or 64px, the multiples of its 8px grid. It is always uppercase, with letter-spacing 0 and font smoothing switched off. On phones the nav keeps 16px and swaps to short labels rather than shrinking.
 
+**The Figures Line Up Rule.** Every element asks for tabular figures, through one rule in `site-header.css`. Numbers and versions are never set in Silkscreen, whose 4 reads as a 9. Inside a line of pixel caps they take the `.figure` class.
+
 **The Prose Is Never Pixel Rule.** Sentences, descriptions, the warning, hints, captions that explain things, and all marketplace and book content are set in Archivo. Pixel caps carry names, numbers and short commands only.
 
 **The Logotype Is the Display Rule.** The largest name on a page is always `/title.png`. Never set "Cinnabar" as a type headline or redraw the logotype.
 
 ## Layout
 
-The page is a centred column of up to 1360px with a fluid gutter of clamp(16px, 4vw, 64px). Spacing follows whole steps of 2, 4, 8, 12, 16, 24, 32, 40, 48 and 64px, so every edge lands on the pixel grid. Touch and pointer targets are at least 44px, and 48px in the shared header and on the benchmarks page.
+The page is a centred column of up to 1360px with a fluid gutter of clamp(16px, 4vw, 64px). Spacing follows whole steps of 2, 4, 8, 12, 16, 24, 32, 40, 48 and 64px, so every edge lands on the pixel grid. Targets are 48px, and at least 44px where a page takes a mouse, as in the book's sidebar.
 
 - **Header** (64px): it floats transparent over the scene on home and `/mod/` and turns solid ground with a 2px line edge as soon as the page scrolls (scroll-driven, solid by `--solid-at`, 120px on both), so content never shows through it. It is solid and sticky on the marketplace and fixed in the book.
 - **Home attract screen**: a full-viewport hero (100svh) on a three-row grid with the HUD score line at the top, the logotype, tagline, edition line, PRESS START and the split key centred in the sky, and the WARNING panel at the fold. Below it come the high-score board in a cabinet frame, a twelve-column gallery (the large sunset spans eight columns and two rows, forest and PvP stack beside it, and cave and river share the last row), and a closing chamber at least 760px tall with platform keys.
 - **Narrow phones (≤380px)**: the start key tightens its padding and its label may wrap to two lines, so the split key never runs past the screen edge. The layout reflows down to 320px with no horizontal scroll.
 - **`/mod/`**: a hero split 7fr/5fr between the logotype with its cartridge tag and the pitch with the split key. The WARNING panel spans both columns under them, inside the hero. A CRT bezel showcase overlaps the hero's bottom edge by 136px. Below come a module select screen in two columns of groups, a paired settings and layout bezel row, three fact columns, and three stage cards.
-- **Marketplace**: a 7/5 heading row, tabs, then a 220px filter rail beside the result list, a 7/5 project page, and a 220px, fluid, 300px editor.
-- **Book**: a 288px sidebar beside a 64ch reading column. Below 1080px the sidebar becomes a drawer under the fixed header.
+- **Marketplace**: a heading on the scene band, tabs, then a 220px category rail beside the search, options and result list. A mod's page puts its name and a 360px install panel first, above its tabs. Every screen but the catalogue and the library drops the band and puts the account on the tabs' line. The editor is 220px, fluid and 300px.
+- **Book**: a 288px sidebar beside a 760px column. Tables and code fill it and prose stops at 600px. Below 1080px the sidebar becomes a drawer under the fixed header.
+- **Widths** are in pixels, never in `ch`, which changes with the font on screen and would rewrap text when the real font arrives.
 - **Section rhythm**: 96px between sections on home and `/mod/`. At 900px and below home drops to 64px and `/mod/` stays at 96px. The `/mod/` footer sits 128px below the last section.
 - **Breakpoints**: 1100px (the score line drops its average), 900px (everything stacks to one column and section titles drop to 32px), 640px (the score line becomes a two-column grid and the split key fills the width), and 480px (the mode key shrinks to its chevron, and module slots go to two columns). The header has its own steps, listed under Navigation.
 - **Scene scale**: the canvas covers its host at a native resolution of the host size ÷ the art scale, which is 4× at 1200px and up, 3× at 640px and up and 2× below, multiplied by the device pixel ratio and rounded to a whole number. Scanline pitch follows the same pixel through `--px`. On narrow screens the formation moves to the far edge, clear of the centred text, and the moon shrinks.
@@ -435,7 +438,8 @@ Depth comes from the world, not from surfaces. The scene parallaxes in layers, b
 ### The effects layer
 - **Bloom**: a second canvas copies the scene through a canvas filter of `contrast(2.4) brightness(.85)` and a 10 CSS px blur, applied at the scene's native resolution so the compositor only scales a small bitmap. It shows with `mix-blend-mode: screen; opacity: .6`.
 - **Pacing**: the scene ticks on a 12fps timer, not every display frame, and parallax redraws only when a scroll moves the layers.
-- **Marketplace band**: the browse screen shows the surface scene behind its heading as one still frame (`data-still`), with no bloom, scanlines or glow, because the marketplace has no Effects switch.
+- **Still scenes**: the marketplace heading and the not-found page show the surface scene as one still frame (`data-still`), with no bloom, scanlines or glow, because neither has an Effects switch. A heading band (`data-band`) draws its art one step smaller and moves the moon off the title.
+- **Clear sky**: no star is drawn in the header row or beside an element marked `data-clear-sky`, so a star never reads as punctuation. The moon and the crystals stand in their usual spots unless a line of text, a key or a panel is there. Then they move to the nearest clear spot, or stay away when there is none.
 - **Scanlines**: a repeating gradient with one dark row (Scanline colour) every native pixel over the scene, plus faint scan gaps (`#0000002e`, every 4px) over the chart screen only.
 
 ### Named Rules
@@ -469,13 +473,13 @@ The keys are tactile and arcade-literal. They press down by 2px, step through st
 - **Ink Key:** an inverted Ink box with Ground text, used for the main step of an operate flow (marketplace primary, Archivo 500 15px; the dialog's COPY key, Silkscreen 700 16px). Hover goes to pure white on the marketplace and brightens slightly elsewhere.
 - **Pixel Box Key:** a Box frame with Soft pixel caps. Hover switches to Box Hover with Ink text, and the selected state (`aria-pressed`) switches to Box Ink with Ground text. It is used for the chart's 24H, 7D and 30D ranges.
 - **Platform Key / Download Option:** a Box frame with Archivo 600 16px Ink text and a stepped download glyph in Quiet that turns Red Line on hover.
-- **Quiet Operate Button:** a transparent face, a 2px Line Strong border, square corners, Archivo 500 15px and a height of 44px. Hover raises it to Raise 2 with a Quiet border.
+- **Quiet Operate Button:** a Box Control frame, Archivo 600 15px and a height of 48px. Hover switches to Box Hover.
 
 ### Mode Select (channel menu)
 A Box-framed menu (340px) under the split key, with arrow-key and Escape support kept from the existing script. Each row is Silkscreen 16px caps with an Archivo 14px hint below. A pixel socket on the left shows a lit Red Line pixel for the chosen channel. Hovered and focused rows take Raise 2, and focus draws an inset 2px Red Line outline. Home and End jump to the first and last row. Choosing a row only selects the channel: the menu closes, focus returns to the mode key, and the download key stays the one control that downloads. The menu also closes when focus leaves the split key.
 
 ### Chips / Tags
-Tags have square corners, a 2px Line Strong border and Archivo 500 13px Soft text. State tags carry a 6px square marker, Ink for good and Red Line for warning or error, rather than a colour fill.
+Tags have square corners, a 2px Line Control border and Archivo 600 13px Soft text. A state tag adds a 10px mark of its own shape: a tick for good, three dots for waiting, an exclamation mark on Raise 2 with an Ink edge for changes requested, and a cross for an error. Errors and the Sensitive permission tag, marked with a warning triangle, take a Red Line edge. The Sensitive tag stands on a mod's row in the catalogue, on its closed permissions card and beside each such permission.
 
 ### Cards / Containers
 - **Corner Style:** stepped, via the frames in Shapes. Radius is 0.
@@ -486,27 +490,29 @@ Tags have square corners, a 2px Line Strong border and Archivo 500 13px Soft tex
 - **Internal Padding:** 24px in standard panels, 32px in dialogs.
 
 ### Inputs / Fields
-- **Style:** a Ground face, a 2px Line Strong border, square corners, 48px tall, padded 12px 14px, Archivo 16px. The caret is Red Line on the home page and Red Text in the marketplace.
+- **Style:** a Ground face inside a Box Control edge, 48px tall, Archivo 16px, with a Red Line caret. Selects use a pixel chevron and checkboxes a stepped tick on Red Line.
 - **Focus:** a 2px Red Line outline offset 2px. Hover moves the border to Quiet.
-- **Error:** the border turns Red Line, with a Red Text message below in Archivo 14px.
+- **Error:** the edge turns Red Line, with a Red Line square and a Red Text message below in Archivo 600 14px.
+- **Outcome line:** what just happened appears in a Box Select frame that sticks to the bottom of the screen. In the editor it waits by the button, because each field names its own error.
 
 ### Navigation
 - **Header:** the brand mark (28px icon) and the word CINNABAR in Silkscreen 700 16px, followed by nav links in Silkscreen 400 16px Soft caps, 48px targets and GitHub and Discord marks as 48px square icon links. Hover applies Hover Wash with Ink text.
 - **Current page:** the arcade menu cursor, a 6×10 stepped triangle in Red Line, sits left of an Ink label. The book's sidebar and the marketplace review queue reuse the same cursor.
 - **Narrow (≤880px):** "Official Mod" becomes "Mod", "Marketplace" becomes "Market" and "Benchmarks" becomes "Bench". The brand word hides at 660px, the GitHub mark at 560px and the Discord mark below 390px. The visible text is always the link's accessible name.
-- **Tabs (marketplace):** Silkscreen 16px caps with a 4px Red Line rule under the current tab.
+- **Tabs (marketplace):** Silkscreen 16px caps with a 4px Red Line rule under the current tab. On phones they drop words such as "My" and wrap; no row scrolls sideways out of sight.
+- **Footer:** every page ends with the brand, the same seven links in pixel caps and the affiliation line, above a 2px Line rule.
 
 ### Score Line (signature)
-The cabinet's HUD runs along the top of the home hero above a 2px dashed white-12% rule. Labels are Silkscreen 16px Quiet and values are Silkscreen 700 24px Ink with tabular figures. Online carries an 8px Red Line square and a stepped trend arrow (Red Line up, Quiet down) that compares the current count with the 24-hour average. Values only mirror what the shared scripts wrote, and missing data shows `--` in Quiet. The Effects switch sits at the right end. The numbers are ambient: none of them is a live region, so a screen reader is not interrupted each time they refresh.
+The cabinet's HUD runs along the top of the home hero above a 2px dashed white-12% rule. Labels are Silkscreen 16px Quiet and values are Archivo 800 24px Ink. Online carries an 8px Red Line square and a stepped trend arrow (Red Line up, Quiet down) that compares the current count with the 24-hour average. Values only mirror what the shared scripts wrote, and missing data shows `--` in Quiet. The Effects switch sits at the right end. The total of downloads is under the start key and not repeated here. When the player history fails, its peak, average and trend go. The numbers are ambient: none of them is a live region, so a screen reader is not interrupted each time they refresh.
 
 ### Title Rule (signature)
 Section titles sit between two pixel lines: a 2px Line Strong line ending in an 8px Red Line block on each side. On phones the lines run full width above and below a wrapped title. Section titles on home and `/mod/` also carry the Phosphor Glow.
 
 ### High-Score Chart (signature)
-The player chart, redrawn by `arcade-chart.js` over `history.js`, keeps its data, ranges, keyboard support and readout. The plot is exposed as a slider over its samples (arrows step one sample, Page Up and Page Down a tenth of the range, Home and End the ends), with the inspected sample as its value text. Lines are snapped to a 4px grid as horizontal-then-vertical runs: a 2px Red Line stroke with square caps and a 2×2 checker dither under the line in red mixed 55% with Ground. Gridlines are dotted 2px Line Strong. The inspected sample is an 8px Ink square, and its readout appears in a Box Ink tooltip (Archivo 600 14px, tabular) that flips to the left near the right edge. The tooltip sets the time on one line and the counts in bold under it, and on a narrow chart it sits above or below the sample instead of beside it. A 24-hour axis names the weekday in its labels, since its two ends share a time of day.
+The player chart, redrawn by `arcade-chart.js` over `history.js`, keeps its data, ranges, keyboard support and readout. The plot is exposed as a slider over its samples (arrows step one sample, Page Up and Page Down a tenth of the range, Home and End the ends), with the inspected sample as its value text. Lines are snapped to a 4px grid as horizontal-then-vertical runs: a 2px Red Line stroke with square caps and a 2×2 checker dither under the line in red mixed 55% with Ground. Gridlines are dotted 2px Line Strong. The inspected sample is an 8px Ink square, and its readout appears in a Box Ink tooltip (Archivo 600 14px, tabular) that flips to the left near the right edge. The tooltip sets the time on one line and the counts in bold under it, and on a narrow chart it sits above or below the sample instead of beside it. Times are UTC on a 24-hour clock, as everywhere on the site. A 24-hour axis names the weekday in its labels, since its two ends share a time of day.
 
 ### Select Screen (signature, `/mod/`)
-The 39-module catalog is a character-select board. Groups have Silkscreen 24px headings with a dashed rule and a Quiet count. Each module is a slot in a Box frame, at least 60px tall, with Archivo 600 15px names. Slots are a list, not controls, so they do not react to the pointer; a hover state would promise an action that does not exist. On phones the slots go to two columns.
+The 39-module catalog is a character-select board. Groups have Silkscreen 24px headings with a dashed rule and a Quiet count. Each module is a slot in a Box frame, at least 52px tall, with Archivo 600 15px names. Slots are a list, not controls, so they do not react to the pointer; a hover state would promise an action that does not exist. On phones the slots go to two columns.
 
 ### CRT Bezel and Gallery Frame
 Captures sit inside the Cabinet Frame. On `/mod/` the bezel adds a black 2px screen edge, a 44px chin with a Silkscreen nameplate (Quiet) and an 8px Red Line power light. Each capture links to its full-size file (zoom-in cursor) and is never filtered or recoloured.
@@ -537,7 +543,10 @@ An Operate surface with no scene, effects or logotype. One Cabinet Frame holds t
 - **Tokens:** colours and spaces come from `site-header.css` (`--space-*`, `--target`). Targets here and in the shared header are 48px.
 
 ### Not-Found Page
-Any missing address outside the book gets a still page on the ground colour: the shared header, a ruled pixel title, one sentence, and three Pixel Box Keys back to Home, Official Mod and Docs. It runs no scene and no effects.
+Any missing address outside the book gets the home page's world as one still frame, with a ruled pixel title, one sentence, an Ink Key back to Home and Pixel Box Keys to Official Mod and Docs. A missing chapter and a missing mod each say what is missing and link to where the rest are.
+
+### Tables on Phones
+Up to 700px, each row of a marketplace or dashboard table becomes a block that names every value, and empty values are left out. The book does the same up to 600px for tables of three or more columns, with one label column as wide as its longest label, and for two columns that would be crowded, which keep their heading instead of labels. The table keeps its roles for screen readers.
 
 ### Effects Switch
 A 28×16 stepped track in Line Strong with an 8px Quiet knob reads EFFECTS ON or OFF in Silkscreen caps. When on, the track turns Red Press and the knob moves right in Ink. It sets `aria-pressed`.
@@ -554,7 +563,7 @@ A 28×16 stepped track in Line Strong with an 8px Quiet knob reads EFFECTS ON or
 - **Do** mark current or selected items with the 6×10 Red Line menu cursor.
 - **Do** show live numbers only from the real API, and show `--` in Quiet when they are missing.
 - **Do** keep the Effects switch visible wherever a scene runs, and freeze to a still frame under reduced motion.
-- **Do** keep targets at 44px or more and focus rings at 2px Red Line, or Ink on red keys.
+- **Do** keep targets at 48px on touch screens and 44px or more elsewhere, and focus rings at 2px Red Line, or Ink on red keys.
 - **Do** give anything drawn with `clip-path`, a pseudo-element face or a `box-shadow` a real `CanvasText` border under `@media (forced-colors: active)`, and mark chosen states with `Highlight`.
 
 ### Don't:

@@ -194,9 +194,11 @@
     const slug = listingSlug(fields);
     if (!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(slug)) {
       errors.slug = String(fields.slug || '').trim() ? "Use 3–40 lowercase letters, numbers and dashes."
-        : "Pick a project address with 3–40 letters, numbers and dashes; this name cannot make one.";
+        : String(fields.name || "").trim() ? "Pick a project address with 3–40 letters, numbers and dashes; this name cannot make one."
+          : "Your project name makes this address. You can also pick one with 3–40 letters, numbers and dashes.";
     } else if (['revocations', 'assets', 'media', 'cinnabar-mod'].includes(slug)) errors.slug = "That address is reserved. Choose another.";
-    if (!String(fields.name || "").trim() || String(fields.name).length > 64) errors.name = "Name it in 64 characters or fewer.";
+    if (!String(fields.name || "").trim()) errors.name = "Enter a project name.";
+    else if (String(fields.name).length > 64) errors.name = "Name it in 64 characters or fewer.";
     const summary = String(fields.summary || "").trim();
     if (summary.length < 10 || summary.length > 140) errors.summary = "Summarise it in 10–140 characters.";
     if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(String(fields.version || "")) || String(fields.version).length > 32) {

@@ -61,11 +61,7 @@
       <p class="intro">The Cinnabar team wrote this benchmark. Its code, scenes and method are public so anyone can check or repeat a result.</p>
     </section>
   </main>
-  <footer class="page-foot wrap">
-    <span class="foot-brand"><img src="@@FAVICON@@" alt="" width="24" height="24">Cinnabar</span>
-    <nav aria-label="Footer"><a href="/">Download</a><a href="/mod/">Official Mod</a><a href="/docs/modding/">Docs</a><a href="@@REPOSITORY_URL@@">GitHub</a><a href="https://discord.gg/MeEz7BEHcM">Discord</a></nav>
-    <p>Not affiliated with Mojang or Microsoft.</p>
-  </footer>
+  @@SITE_FOOTER@@
   <script type="application/json" id="benchmark-sample">@@BENCHMARK_SAMPLE@@</script>
   <script src="/downloads.js" defer></script>
   <script src="/benchmarks.js" defer></script>
