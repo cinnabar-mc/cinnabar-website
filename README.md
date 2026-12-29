@@ -159,24 +159,26 @@ client-benchmarks demo --out demo.cbench.zip
 client-benchmarks reduce demo.cbench.zip
 ```
 
-The page requests `GET /v1/benchmarks` from the shared API origin once per visit and again on Refresh, with a five-second
-timeout. The API does not serve this route yet. The page expects `{"runs": [...]}`, where each run is the output of
-`client-benchmarks reduce` with `"synthetic": false` and these optional fields:
+`build-benchmarks.mjs` arranges that output like the API's index, so the page reads one format.
 
-| Field | Value |
-| --- | --- |
-| `recorded_at` | ISO 8601 time of the capture. The newest run on each PC is shown |
-| `gpu_driver`, `os_version` | Short plain text |
-| `builds.cinnabar` | Commit hash, linked to the client repository |
-| `builds.retail`, `builds.perlin` | Version strings |
+The page requests [`GET /v1/benchmarks`](https://github.com/cinnabar-mc/cinnabar-api/blob/main/docs/benchmarks.md) from the
+shared API origin once per visit and again on Refresh, with a five-second timeout. The browser revalidates its copy, so an
+unchanged index costs a 304.
 
-- A missing optional field reads "Not recorded". A run with any other missing, unknown or impossible value is not shown;
-  the page counts it as unreadable. A run marked `synthetic` is never accepted as live.
-- `verified_lab` and `community_verified` runs read "Verified"; `custom` runs read "Self-reported".
-- A scene with an unmatched or invalid visit keeps its speeds, says why, and names no winner.
-- An empty list and a 404 both mean nothing has been uploaded. Any other failure says so beside the results and offers a retry.
-  Send `Access-Control-Allow-Origin` on errors too: without it a browser cannot tell a 404 from a lost connection.
-- The chosen PC, render distance and scene are kept in the address.
+- `rigs[].series[]` is one scene, profile and set of clients. `latest` fills the headline, scene table, chunk-flight table
+  and test setup; `history` fills the charts once it has two runs. Scenes on one PC can come from different runs.
+- `runs[]` lists recent publications with their status, commit, driver and SHA-256, and links to
+  `GET /v1/benchmarks/runs/:runId`. Withheld and failed runs carry no speeds in the index, so a scene that has only those
+  keeps a row with its status and a link to the run's file.
+- `updatedAt` is the "Updated" time. An index with no runs or rigs reads "No live runs yet" and keeps the sample. Any failed
+  request says so beside the results and offers a retry.
+- An entry with a missing, unknown or impossible value is counted as unreadable instead of shown.
+- The index leaves out what the API fixes for every verified run: field of view, MSAA, VSync, frame cap, and the Minecraft
+  and server versions. `PROFILES`, `SUITE` and `renderSetup` in `benchmarks.js` hold those. Update them, and `SCENES`, with the suite.
+- The chosen PC, resolution, render distance and scene are kept in the address.
+
+`tests/fixtures/benchmarks-index.synthetic.json` is the index that the API's own validator and store produced from ten
+fictional runs at cinnabar-api `e13f6b2`. Its numbers are only for tests.
 
 ## Player presence
 

@@ -525,6 +525,7 @@ An Operate surface with no scene, effects or logotype. One Cabinet Frame holds t
 - **Numbers** are Archivo with tabular figures, 40px 800 for average FPS and 24px 700 for the rest. They are never Silkscreen, whose 4 reads as a 9 at these sizes.
 - **Bars** start at zero and share one scale per column. Cinnabar is Red Line and every other client is Quiet, always beside its name and value.
 - **Status pills** are a 28px outlined box with a 10px pixel mark and a word in pixel caps. Each status has its own mark, so none depends on colour. Failed also takes a Red Line edge.
+- **Charts** are small multiples on a zero baseline with 1px solid gridlines. Each client has its own mark and line: a Red Line square, a hollow Soft square with a dashed line, and a Quiet diamond. Cinnabar is drawn last. The newest values sit beside the names, and the same numbers are in a table below.
 - **Filters** are 56px pixel boxes. The chosen one takes Box Select and the menu cursor, which leaves the power-up key as the only filled control.
 - **Below 1100px** each table row becomes a block with the column's name beside every value.
 - **Tokens:** colours and spaces come from `site-header.css` (`--space-*`, `--target`). Targets here and in the shared header are 48px.

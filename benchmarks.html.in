@@ -42,8 +42,10 @@
     <p class="visually-hidden" id="benchmark-announcement" role="status"></p>
     <div id="benchmark-results">
       <section class="headline" id="benchmark-headline">@@BENCHMARK_HEADLINE@@</section>
+      <section class="section" id="benchmark-trend" hidden>@@BENCHMARK_TREND@@</section>
       <section class="section" id="benchmark-scenes">@@BENCHMARK_SCENES@@</section>
       <section class="section" id="benchmark-flights">@@BENCHMARK_FLIGHTS@@</section>
+      <section class="section" id="benchmark-runs" hidden>@@BENCHMARK_RUNS@@</section>
       <section class="section" id="benchmark-setup">@@BENCHMARK_SETUP@@</section>
     </div>
     <section class="section run" id="run" aria-labelledby="run-title">

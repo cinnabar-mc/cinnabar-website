@@ -5,12 +5,24 @@ const vm = require('node:vm');
 const test = require('node:test');
 const {parseHTML} = require('linkedom');
 const benchmarks = require('../benchmarks.js');
-const {readSample, liveRun, withhold} = require('./benchmark-fixtures.cjs');
 
 const output = process.env.CINNABAR_SITE_OUTPUT || path.resolve(__dirname, '../dist');
 const built = fs.readFileSync(path.join(output, 'benchmarks/index.html'), 'utf8');
 const source = fs.readFileSync(path.join(__dirname, '../benchmarks.js'), 'utf8');
-const sample = () => benchmarks.readRun(readSample(), true);
+const published = JSON.parse(fs.readFileSync(path.join(__dirname, '../assets/benchmarks/windows-rx570.synthetic.json'), 'utf8'));
+// The index the API's own validator and store (cinnabar-api e13f6b2) produced from ten fictional runs. Only tests use its numbers.
+const recorded = fs.readFileSync(path.join(__dirname, 'fixtures/benchmarks-index.synthetic.json'), 'utf8');
+const EMPTY = {updatedAt: null, runs: [], rigs: []};
+/** Returns a fresh copy of the recorded index, optionally changed. */
+function index(change = () => {}) {
+  const value = JSON.parse(recorded);
+  change(value);
+  return value;
+}
+const sample = () => JSON.parse(parseHTML(built).document.getElementById('benchmark-sample').textContent);
+const show = (value, wanted) => benchmarks.render(benchmarks.readIndex(value), wanted, 'https://api.invalid/v1/benchmarks/runs');
+const parse = html => parseHTML(`<main>${html}</main>`).document;
+const words = node => (node.documentElement || node).textContent.replace(/\s+/g, ' ').trim();
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 
 /** Runs the built page against one API reply and returns its document and controls. */
@@ -26,30 +38,31 @@ async function open({reply, search = '', clipboard} = {}) {
     fetch: async (url, options) => { calls.push([url, options]); return page.reply(); }});
   vm.runInContext(source, context);
   await settle();
-  const text = id => document.getElementById(id).textContent.replace(/\s+/g, ' ').trim();
+  const text = id => words(document.getElementById(id));
   const click = async selector => { document.querySelector(selector).dispatchEvent(new window.Event('click', {bubbles: true})); await settle(); };
   return Object.assign(page, {document, calls, text, click});
 }
 const json = body => async () => ({ok: true, status: 200, json: async () => body});
-const status = code => async () => ({ok: false, status: code, json: async () => ({runs: []})});
+const status = code => async () => ({ok: false, status: code, json: async () => EMPTY});
 
-test('reads the sample with the numbers its own report publishes', () => {
-  const run = sample(), scene = id => run.scenes.find(entry => entry.id === id);
-  assert.equal(run.sample, true);
-  assert.deepEqual(run.clients, ['cinnabar', 'perlin']);
-  assert.deepEqual(run.scenes.map(entry => [entry.id, entry.clients.cinnabar.fps.toFixed(1), entry.clients.perlin.fps.toFixed(1)]), [
-    ['vista_12', '123.5', '123.5'], ['vista_96_lod', '48.5', '54.5'], ['armor_200', '55.0', '75.5'], ['cave_surface', '80.5', '72.5'], ['dense_base', '71.5', '87.0']]);
-  assert.deepEqual([scene('cave_surface').clients.cinnabar.low, scene('cave_surface').clients.cinnabar.median, scene('cave_surface').clients.cinnabar.p99]
-    .map(value => value.toFixed(1)), ['30.2', '12.2', '23.7']);
-  assert.deepEqual(['vista_12', 'armor_200', 'cave_surface', 'dense_base'].map(id => scene(id).leads.perlin.verdict), ['tie', 'loss', 'win', 'loss']);
-  assert.deepEqual(scene('vista_96_lod').leads, {});
-  assert.deepEqual([run.flights[0].clients.cinnabar.top, run.flights[0].clients.perlin.top], [64, 128]);
-  assert.deepEqual(run.flights[0].clients.cinnabar.steps.map(step => step.status), ['sustained', 'sustained', 'failed', 'withheld']);
+test('the sample keeps the numbers its own report publishes', () => {
+  const [rig] = sample().rigs, series = id => rig.series.find(entry => entry.id === id);
+  assert.deepEqual(rig.series.filter(entry => !entry.id.startsWith('fly_')).map(entry => [entry.id, entry.results.cinnabar.fps.toFixed(1), entry.results.perlin.fps.toFixed(1)]).sort(), [
+    ['armor_200', '55.0', '75.5'], ['cave_surface', '80.5', '72.5'], ['dense_base', '71.5', '87.0'], ['vista_12', '123.5', '123.5'], ['vista_96_lod', '48.5', '54.5']]);
+  assert.deepEqual(['low', 'median', 'p99'].map(key => series('cave_surface').results.cinnabar[key].toFixed(1)), ['30.2', '12.2', '23.7']);
+  assert.deepEqual(['vista_12', 'armor_200', 'cave_surface', 'dense_base'].map(id => series(id).leads.perlin.verdict), ['tie', 'loss', 'win', 'loss']);
+  assert.deepEqual(series('vista_96_lod').leads, {});
+  assert.deepEqual([series('fly_96').results.cinnabar.top, series('fly_96').results.perlin.top], [64, 128]);
+  assert.deepEqual(series('fly_96').results.cinnabar.steps.map(step => step.status), ['sustained', 'sustained', 'failed', 'withheld']);
 });
 
-test('names every scene in the suite once', () => {
-  assert.deepEqual(Object.keys(benchmarks.SCENES), readSample().plan.suite.scenes);
-  assert.equal(new Set(Object.values(benchmarks.SCENES).map(([name]) => name)).size, Object.keys(benchmarks.SCENES).length);
+test('the fixed settings match the suite the runs are made with', () => {
+  assert.deepEqual(Object.keys(benchmarks.SCENES), published.plan.suite.scenes);
+  assert.equal(new Set(Object.values(benchmarks.SCENES).map(([name]) => name)).size, published.plan.suite.scenes.length);
+  assert.deepEqual(benchmarks.SUITE, {version: published.plan.suite.bedrock_version, server: published.plan.suite.server_revision});
+  const settings = published.results.visits[0].observation.settings;
+  assert.equal(benchmarks.PROFILES[published.plan.profile][1], `${settings.width} × ${settings.height}`);
+  assert.deepEqual([settings.vertical_fov, settings.msaa_samples, settings.vsync, settings.fps_cap], [70, 1, false, 0]);
 });
 
 test('the page is complete before any script or request runs', () => {
@@ -66,112 +79,166 @@ test('the page is complete before any script or request runs', () => {
   assert.ok(document.querySelector('a[href="https://github.com/cinnabar-mc/client-benchmarks"]'));
 });
 
-test('the sample never claims a check, a client or a fact it does not have', () => {
+test('the sample never claims a check, a client, a history or a fact it does not have', () => {
   const {document} = parseHTML(built);
   const row = document.querySelector('.scores [data-client="retail"]');
   assert.match(row.textContent, /Not run.*The sample has no Retail Bedrock numbers\./);
   assert.doesNotMatch(row.textContent, /\d/);
   const pills = [...document.querySelectorAll('.headline .pill, .rows:not(.ladder) .pill')].map(node => node.dataset.status);
   assert.deepEqual([...new Set(pills)].sort(), ['absent', 'sample']);
+  for (const id of ['benchmark-trend', 'benchmark-runs']) assert.equal(document.getElementById(id).textContent, '');
   const facts = Object.fromEntries([...document.querySelectorAll('.facts div')].map(node => [node.querySelector('dt').textContent, node.querySelector('dd').textContent]));
   for (const name of ['GPU driver', 'Cinnabar commit', 'Recorded']) assert.equal(facts[name], 'Not recorded');
   assert.deepEqual([facts.GPU, facts.Resolution, facts.MSAA, facts.VSync], ['Radeon RX 570', '1920 × 1080', 'Off', 'Off']);
 });
 
-test('live runs replace the sample and say when they were updated', async () => {
-  const page = await open({reply: json({runs: [liveRun()]})});
+test('live results replace the sample and show when the API last published', async () => {
+  const page = await open({reply: json(index())});
   assert.deepEqual(page.calls.map(([url]) => url), ['https://api.invalid/v1/benchmarks']);
-  assert.equal(page.calls[0][1].credentials, 'omit');
+  assert.deepEqual([page.calls[0][1].credentials, page.calls[0][1].cache], ['omit', 'no-cache']);
   assert.equal(page.document.getElementById('benchmark-source').hidden, true);
-  assert.match(page.text('benchmark-freshness'), /^Updated .+\. ?1 live run\.$/);
-  assert.match(page.document.querySelector('#benchmark-freshness time').getAttribute('datetime'), /^\d{4}-\d\d-\d\dT/);
-  assert.equal(page.document.querySelector('.headline .pill').dataset.status, 'reported');
-  assert.match(page.text('benchmark-headline'), /Cinnabar is 2\.00× as fast as Retail Bedrock\. Cinnabar and Perlin tie\./);
-  assert.match(page.text('benchmark-setup'), /Adrenalin 26\.10\.1.*0123456789.*20 Dec 2026, 14:05 UTC/);
-  const verified = await open({reply: json({runs: [liveRun({provenance: 'verified_lab'})]})});
-  assert.equal(verified.document.querySelector('.headline .pill').dataset.status, 'verified');
+  assert.match(page.text('benchmark-freshness'), /^Updated .+\. ?10 recent runs, 6 verified\.$/);
+  assert.equal(page.document.querySelector('#benchmark-freshness time').getAttribute('datetime'), '2026-12-20T15:00:00.000Z');
+  assert.equal(page.document.querySelector('.headline .pill').dataset.status, 'verified');
+  assert.match(page.text('benchmark-headline'), /Cinnabar is 1\.50× as fast as Retail Bedrock\. Cinnabar and Perlin tie\..*107\.8.*71\.9.*106\.7/);
+  assert.match(page.text('benchmark-setup'), /GPU driver ?24\.1\.1.*Cinnabar commit ?6666666666.*20 Dec 2026, 14:05 UTC/);
+  assert.ok(page.document.querySelector(`.facts a[href="https://github.com/cinnabar-mc/cinnabar/commit/${'6'.repeat(40)}"]`));
 });
 
-test('withheld and failed scenes keep their speeds, say why and name no winner', () => {
-  const run = benchmarks.readRun(withhold(withhold(liveRun(), 'armor_200', 'retail', 'unmatched', ['nametags', 'new_check']), 'dense_base', 'perlin', 'invalid', ['generated_frames']));
-  const {document} = parseHTML(`<main>${benchmarks.render([run], {scene: 'armor_200'}).scenes}${benchmarks.render([run], {scene: 'armor_200'}).headline}</main>`);
-  const rows = Object.fromEntries([...document.querySelectorAll('.rows tbody tr')].map(row => [row.querySelector('button').dataset.scene, row]));
-  assert.equal(rows.armor_200.querySelector('.pill').dataset.status, 'withheld');
-  assert.match(rows.armor_200.textContent, /55\.0.*27\.5.*75\.5.*Not compared.*Retail Bedrock: too few name tags drawn, a check did not pass\./);
-  assert.equal(rows.dense_base.querySelector('.pill').dataset.status, 'failed');
-  assert.match(rows.dense_base.textContent, /71\.5.*35\.8.*87\.0.*Not compared.*Perlin: generated frames found\./);
-  assert.match(document.querySelector('.verdict').textContent, /^Not compared\. Retail Bedrock: too few name tags drawn/);
-  assert.doesNotMatch(document.querySelector('.scores').textContent, /×/);
+test('each scene uses its own newest run, and resolutions never mix', () => {
+  const page = show(index(), {resolution: '1440p'});
+  assert.match(page.headline, /Valley view/);
+  assert.match(words(parse(page.headline)), /This run did not include Retail Bedrock/);
+  assert.match(words(parse(page.setup)), /2560 × 1440.*4444444444.*13 Dec 2026/);
+  assert.match(page.command, /plan --scenes vista_12 --profile competitive-1440p-v1 --out input$/);
+  assert.match(words(parse(page.trend)), /1 verified run so far\. Charts appear after the second\.$/);
+  const twin = index(value => { const [first] = value.rigs[0].series, copy = structuredClone(first);
+    copy.clients = ['cinnabar', 'perlin']; copy.latest.pooled = copy.latest.pooled.filter(entry => entry.client !== 'retail'); value.rigs[0].series.push(copy); });
+  assert.deepEqual([...parse(show(twin).filters).querySelectorAll('option')].slice(0, 2).map(node => [node.getAttribute('value'), node.textContent]),
+    [['vista_12', 'Valley view'], ['vista_12.cinnabar-perlin', 'Valley view (Cinnabar, Perlin)']]);
 });
 
-test('an empty list or a missing address keeps the sample without an error', async () => {
-  for (const reply of [json({runs: []}), status(404)]) {
-    const page = await open({reply});
-    assert.match(page.text('benchmark-freshness'), /^No live runs yet\. Updated/);
-    assert.equal(page.text('benchmark-badge'), 'Sample data · awaiting first live rig upload');
-    assert.equal(page.document.getElementById('benchmark-source').hidden, false);
-    assert.match(page.text('benchmark-headline'), /123\.5/);
-  }
+test('scenes that were only withheld or failed keep a row, a status and their file', () => {
+  const rows = [...parse(show(index()).scenes).querySelectorAll('.rows tbody tr')].slice(-2);
+  assert.deepEqual(rows.map(row => [words(row.querySelector('th')), row.querySelector('.pill').dataset.status, row.querySelector('.status a').getAttribute('href')]), [
+    ['200 armored players', 'withheld', 'https://api.invalid/v1/benchmarks/runs/fixture-06'], ['Storage base', 'failed', 'https://api.invalid/v1/benchmarks/runs/fixture-07']]);
+  for (const row of rows) assert.match(words(row), /Not compared.*Speeds are in the run file\./);
+  const page = show(index(), {rig: 'rig-b'});
+  assert.match(words(parse(page.headline)), /No verified result yet.*2 published runs, but none was verified/);
+  assert.deepEqual([page.trend, page.flights, page.setup], ['', '', '']);
+  assert.deepEqual([...parse(page.runs).querySelectorAll('.pill')].map(node => node.dataset.status), ['failed', 'withheld']);
+});
+
+test('charts plot every verified run from zero, with the same numbers in a table', () => {
+  const document = parse(show(index()).trend), charts = [...document.querySelectorAll('.chart')];
+  assert.deepEqual(charts.map(node => node.querySelector('figcaption').firstChild.textContent), ['Average FPS', '1% low FPS', 'p99 frame']);
+  const marks = [...charts[0].querySelectorAll('.area i[data-client="cinnabar"]')], history = index().rigs[0].series[0].history.toReversed();
+  assert.equal(marks.length, 5);
+  assert.deepEqual([charts[0].querySelector('.scale').textContent, charts[0].querySelectorAll('.scale')[1].textContent], ['150', '0']);
+  marks.forEach((mark, at) => {
+    const {avg_fps: fps} = history[at].samples.find(entry => entry.client === 'cinnabar');
+    assert.ok(Math.abs(Number(/--y:([\d.]+)%/.exec(mark.getAttribute('style'))[1]) - (100 - fps / 150 * 100)) < .01);
+  });
+  assert.deepEqual([...charts[0].querySelectorAll('.date')].map(node => node.textContent), ['22 Nov 2026', '20 Dec 2026']);
+  assert.equal(document.querySelectorAll('.history tbody tr').length, 15);
+  assert.match(words(document.querySelector('.history tbody tr')), /^20 Dec 2026 ?Cinnabar ?107\.8 FPS/);
+});
+
+test('a flight where no speed passed breaks the line instead of drawing a zero', () => {
+  const page = show(index(value => { const flight = value.rigs[0].series.find(entry => entry.scene === 'fly_96');
+    Object.assign(flight.history[1].samples[0], {max_sustainable_bps: null, visible_columns_per_sec: null}); }));
+  const [chart] = parse(page.flights).querySelectorAll('.chart');
+  assert.equal(chart.querySelectorAll('.area i[data-client="cinnabar"]').length, 2);
+  assert.match(chart.querySelector('path[data-client="cinnabar"]').getAttribute('d'), /^M[\d. ]+M[\d. ]+$/);
+  assert.match(words(parse(page.flights).querySelector('.history')), /None passed/);
+});
+
+test('recent runs carry what a reader needs to check them', async () => {
+  let copied;
+  const page = await open({reply: json(index()), clipboard: async text => { copied = text; }});
+  const rows = page.document.querySelectorAll('#benchmark-runs .runs tbody tr'), [newest] = index().runs;
+  assert.equal(rows.length, 8);
+  assert.equal(words(page.document.querySelector('#benchmark-runs summary')), '3 older runs');
+  assert.match(words(rows[0]), /^20 Dec 2026 ?14:05 UTC.*Verified.*Valley view, Cave to daylight and 3 more.*1080p · Cinnabar, Retail Bedrock, Perlin.*6666666666.*24\.1\.1/);
+  assert.equal(rows[0].querySelector('.file a').getAttribute('href'), 'https://api.invalid/v1/benchmarks/runs/fixture-08');
+  await page.click('#digest-fixture-08');
+  assert.equal(copied, newest.sha256);
+  assert.equal(page.text('digest-status'), 'SHA-256 copied.');
+  const blocked = await open({reply: json(index()), clipboard: async () => { throw new Error('denied'); }});
+  await blocked.click('#digest-fixture-08');
+  assert.match(blocked.text('digest-status'), new RegExp(newest.sha256));
+});
+
+test('the empty index says there are no live runs and keeps the labelled sample', async () => {
+  const page = await open({reply: json(EMPTY)});
+  assert.match(page.text('benchmark-freshness'), /^No live runs yet\. ?Checked/);
+  assert.equal(page.text('benchmark-badge'), 'Sample data · awaiting first live rig upload');
+  assert.equal(page.document.getElementById('benchmark-source').hidden, false);
+  assert.match(page.text('benchmark-headline'), /123\.5/);
+  assert.equal(page.document.getElementById('benchmark-runs').hidden, true);
 });
 
 test('a failed or unreadable reply says so in place, keeps the sample and can be retried', async () => {
-  for (const reply of [async () => { throw new TypeError('offline'); }, status(500), json({}), json(null), json({runs: [{}]}), json({runs: [readSample()]})]) {
+  const unreadable = index(value => { value.rigs = [{}]; value.runs = [{}]; });
+  for (const reply of [async () => { throw new TypeError('offline'); }, status(404), status(503), json({}), json(null), json({updatedAt: 'soon', runs: [], rigs: []}), json(unreadable)]) {
     const page = await open({reply});
     assert.match(page.text('benchmark-freshness'), /^Live results did not load\. ?Last tried/);
     assert.equal(page.text('benchmark-badge'), 'Sample data');
     assert.match(page.text('benchmark-headline'), /123\.5/);
     assert.equal(page.text('benchmark-refresh'), 'Try again');
-    page.reply = json({runs: [liveRun()]});
+    page.reply = json(index());
     await page.click('#benchmark-refresh');
     assert.match(page.text('benchmark-freshness'), /^Updated/);
     assert.equal(page.text('benchmark-refresh'), 'Refresh');
   }
 });
 
+test('live results from any PC show, whether or not a reference PC is among them', async () => {
+  for (const hardware of [{os: 'linux', cpu: 'other', gpu: 'other', ram_gib: 16, refresh_hz: 60}, {os: 'macos', cpu: 'apple_m4', gpu: 'apple_m4', ram_gib: 24, refresh_hz: 60}]) {
+    const page = await open({reply: json(index(value => { for (const entry of [...value.rigs, ...value.runs]) entry.hardware = hardware; }))});
+    assert.match(page.text('benchmark-freshness'), /^Updated/);
+    assert.match(page.text('benchmark-headline'), /107\.8/);
+  }
+});
+
 test('a failed refresh keeps the last live results and their time', async () => {
-  const page = await open({reply: json({runs: [liveRun()]})});
+  const page = await open({reply: json(index())});
   page.reply = status(503);
   await page.click('#benchmark-refresh');
   assert.match(page.text('benchmark-freshness'), /^Refresh failed at .+\. ?Still showing results updated .+\.$/);
   assert.equal(page.document.getElementById('benchmark-source').hidden, true);
-  assert.equal(page.document.querySelector('.headline .pill').dataset.status, 'reported');
+  assert.equal(page.document.querySelector('.headline .pill').dataset.status, 'verified');
 });
 
-test('unreadable runs are counted beside the readable ones', async () => {
-  const page = await open({reply: json({runs: [liveRun(), {synthetic: false}]})});
-  assert.match(page.text('benchmark-freshness'), /1 live run\. ?1 run could not be read\.$/);
-  assert.equal(benchmarks.readRuns({runs: [liveRun(), null, 7]}).skipped, 2);
+test('entries with missing or impossible values are counted, not shown', async () => {
+  const changes = [value => { value.rigs[0].hardware.gpu = 'constructor'; }, value => { value.rigs[0].series[0].scene = 'toString'; },
+    value => { value.rigs[0].series[0].profile = '--out'; }, value => { value.rigs[0].series[0].clients = ['java']; }, value => { value.rigs[0].series[0].latest.pooled[0].metrics.avg_fps = '99'; },
+    value => { value.rigs[0].series[0].latest.pooled[0].metrics.p99_ms = -1; }, value => { value.rigs[0].series[0].latest.pooled = []; }, value => { value.rigs[0].series[0].latest.pairs[0].result.right_median_fps = 0; },
+    value => { value.rigs[0].series[0].latest.commit = 'javascript:alert(1)'; }, value => { value.rigs[0].series[0].history[0].samples[0].avg_fps = null; },
+    value => { value.rigs[0].series[2].latest.flights = []; }, value => { value.runs[0].status = 'trusted'; }, value => { value.runs[0].runId = '../../admin'; },
+    value => { value.runs[0].sha256 = 'none'; }, value => { value.runs[0].driver = '<img src=x onerror=alert(1)>'; }, value => { value.runs[0].recordedAt = 'soon'; }];
+  for (const change of changes) assert.equal(benchmarks.readIndex(index(change)).skipped, 1, String(change));
+  const page = await open({reply: json(index(changes[0]))});
+  assert.match(page.text('benchmark-freshness'), /1 entry could not be read\.$/);
 });
 
-test('rejects runs with made-up, missing or impossible values', () => {
-  const broken = change => { const run = liveRun(); change(run); return run; };
-  for (const run of [readSample(), broken(run => { run.hardware.gpu = 'constructor'; }), broken(run => { run.plan.clients = ['java']; }),
-    broken(run => { run.plan.scenes = ['toString']; }), broken(run => { run.provenance = 'trusted'; }), broken(run => { run.plan.profile = '--out'; }),
-    broken(run => { run.results.pooled[0].metrics.avg_fps = '99'; }), broken(run => { run.results.pooled[0].metrics.p99_ms = -1; }),
-    broken(run => { run.results.visits = []; }), broken(run => { run.results.pooled = []; }), broken(run => { run.results.pairs[0].result.right_median_fps = 0; }),
-    broken(run => { run.results.flights = []; })]) assert.throws(() => benchmarks.readRun(run), TypeError);
+test('nothing in an index or an address can add markup, links or commands', () => {
+  const page = show(index(), {rig: '<img>', resolution: '"><b>', distance: '"', scene: '<script>'});
+  assert.doesNotMatch(Object.values(page).filter(part => typeof part === 'string').join(''), /<img|<script|javascript:|<b>"/);
 });
 
-test('text from an uploaded run cannot add markup, links or commands', () => {
-  const run = benchmarks.readRun(liveRun({gpu_driver: '<img src=x onerror=alert(1)>', os_version: '"><script>', recorded_at: 'soon',
-    builds: {cinnabar: 'javascript:alert(1)', retail: '<b>', perlin: 'x'.repeat(41)}}));
-  assert.deepEqual([run.driver, run.systemVersion, run.recorded, run.commit, run.builds.retail, run.builds.perlin], [null, null, null, null, null, null]);
-  assert.doesNotMatch(Object.values(benchmarks.render([run], {rig: '<img>', distance: '"', scene: '<script>'})).join(''), /<img|<script|javascript:/);
-});
-
-test('groups runs by PC, shows the newest and keeps unmeasured PCs listed', () => {
-  const [older, newer] = ['2026-12-01T00:00:00Z', '2026-12-20T00:00:00Z'].map(recorded_at => benchmarks.readRun(liveRun({recorded_at})));
-  const mac = liveRun(); mac.hardware = {os: 'macos', gpu: 'apple_m4', cpu: 'apple_m4', ram_gib: 16, refresh_hz: 60}; mac.plan.collector = 'metal_hud';
-  const larger = liveRun(); larger.hardware.ram_gib = 64;
-  assert.deepEqual(benchmarks.rigs([older, newer]).map(rig => [rig.name, rig.count, rig.run && rig.run.recorded]),
-    [['Radeon RX 570', 2, newer.recorded], ['Mac mini', 0, null]]);
-  assert.deepEqual(benchmarks.rigs([benchmarks.readRun(mac)]).map(rig => [rig.name, rig.count]), [['Apple M4', 1], ['Radeon RX 570', 0]]);
-  const twins = benchmarks.rigs([newer, benchmarks.readRun(larger)]).filter(rig => rig.run).map(rig => rig.detail);
-  assert.equal(new Set(twins).size, 2);
+test('names every PC, puts verified ones first and keeps unmeasured ones listed', () => {
+  const list = value => benchmarks.listRigs(benchmarks.readIndex(value)).map(rig => [rig.key, rig.name, rig.detail]);
+  assert.deepEqual(list(index()), [['rig-a', 'Radeon RX 570', 'Windows'], ['rig-b', 'Other GPU', 'Windows'], ['macos', 'Mac mini', 'macOS']]);
+  assert.deepEqual(list(EMPTY).map(([, name]) => name), ['Radeon RX 570', 'Mac mini']);
+  // The API groups by hardware as well as ID, so one ID can name two PCs.
+  const upgraded = list(index(value => { const copy = structuredClone(value.rigs[0]); copy.hardware.ram_gib = 64; value.rigs.push(copy); }));
+  assert.equal(new Set(upgraded.map(([key]) => key)).size, upgraded.length);
+  assert.equal(new Set(upgraded.map(([, name, detail]) => name + detail)).size, upgraded.length);
 });
 
 test('choices update the comparison, the command and a shareable address', async () => {
-  const page = await open({reply: json({runs: []})});
+  const page = await open({reply: json(EMPTY)});
   await page.click('[data-scene="cave_surface"]');
   assert.match(page.text('benchmark-headline'), /Cinnabar is 1\.11× as fast as Perlin/);
   assert.match(page.text('benchmark-command'), /plan --scenes cave_surface --out input$/);
@@ -183,17 +250,17 @@ test('choices update the comparison, the command and a shareable address', async
   await page.click('[data-rig="macos"]');
   assert.match(page.text('benchmark-headline'), /No Mac mini runs yet/);
   assert.equal(page.document.getElementById('benchmark-scenes').hidden, true);
-  const shared = await open({reply: json({runs: []}), search: '?scene=armor_200&distance=12'});
+  const shared = await open({reply: json(EMPTY), search: '?scene=armor_200&distance=12'});
   assert.match(shared.text('benchmark-headline'), /Perlin is 1\.37× as fast as Cinnabar/);
 });
 
 test('copies the commands shown, or selects them when copying is blocked', async () => {
   let copied;
-  const page = await open({reply: json({runs: []}), clipboard: async text => { copied = text; }});
+  const page = await open({reply: json(EMPTY), clipboard: async text => { copied = text; }});
   await page.click('#copy-command');
   assert.equal(copied, 'cargo install --locked --git https://github.com/cinnabar-mc/client-benchmarks bench-cli\nclient-benchmarks plan --scenes vista_12 --out input');
   assert.equal(page.text('copy-status'), 'Copied.');
-  const blocked = await open({reply: json({runs: []}), clipboard: async () => { throw new Error('denied'); }});
+  const blocked = await open({reply: json(EMPTY), clipboard: async () => { throw new Error('denied'); }});
   await blocked.click('#copy-command');
   assert.equal(blocked.selected, 'benchmark-command');
   assert.match(blocked.text('copy-status'), /Copying is blocked here/);
@@ -202,7 +269,7 @@ test('copies the commands shown, or selects them when copying is blocked', async
 test('every status has a word and its own mark', () => {
   const {document} = parseHTML(built);
   const legend = [...document.querySelectorAll('.legend .pill')];
-  assert.deepEqual(legend.map(node => node.textContent), ['Verified', 'Self-reported', 'Sample', 'Withheld', 'Failed', 'Not run']);
+  assert.deepEqual(legend.map(node => node.textContent), ['Verified', 'Sample', 'Withheld', 'Failed', 'Not run']);
   assert.equal(new Set(legend.map(node => node.querySelector('path').getAttribute('d'))).size, legend.length);
 });
 
@@ -219,7 +286,7 @@ test('colours and spacing come only from tokens, and every number uses tabular f
 });
 
 test('the page has no internal names or planning language', () => {
-  const published = ['benchmarks/index.html', 'benchmarks.js', 'benchmarks.css'].map(name => fs.readFileSync(path.join(output, name), 'utf8')).join('\n');
-  assert.doesNotMatch(published, /\bphase \d|\bin v\d|\bday-\d+ gate|pending clearance|worked example|\bTODO\b|lorem ipsum|\/home\/|localhost|127\.0\.0\.1|\.(?:local|internal|lan)\b/i);
-  assert.doesNotMatch(published, /\p{Extended_Pictographic}/u);
+  const shipped = ['benchmarks/index.html', 'benchmarks.js', 'benchmarks.css'].map(name => fs.readFileSync(path.join(output, name), 'utf8')).join('\n');
+  assert.doesNotMatch(shipped, /\bphase \d|\bin v\d|\bday-\d+ gate|pending clearance|worked example|\bTODO\b|lorem ipsum|\/home\/|localhost|127\.0\.0\.1|\.(?:local|internal|lan)\b/i);
+  assert.doesNotMatch(shipped, /\p{Extended_Pictographic}/u);
 });
