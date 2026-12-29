@@ -39,8 +39,11 @@ TITLE_WIDTHS = (720, 1440)
 WARNING = ("Cinnabar is a non-vanilla client and still in development. Its movement and combat may not yet match "
            "the official client exactly, so server anticheats may flag you and some servers may ban you. "
            "Play on servers at your own risk.")
+# The made-up run /benchmarks/ shows until the API has a real one: `client-benchmarks demo`, then `reduce`.
+BENCHMARK_SAMPLE = HERE / "assets" / "benchmarks" / "windows-rx570.synthetic.json"
 # Each page template and where it is published.
 PAGES = (("index.html.in", "index.html"), ("mod.html.in", "mod/index.html"), ("mods.html.in", "mods/index.html"),
+         ("benchmarks.html.in", "benchmarks/index.html"),
          ("dashboard.html.in", "dashboard/index.html"), ("404.html.in", "404.html"))
 # Pages search engines must not list: the not-found page and the staff dashboard.
 UNLISTED = {"404.html", "dashboard/index.html"}
@@ -62,7 +65,7 @@ def build_book(repository, output, red, header):
         stylesheet = theme / "cinnabar.css"
         stylesheet.write_text((HERE / "site-header.css").read_text(encoding="utf-8")
                               + stylesheet.read_text(encoding="utf-8").replace("@@RED@@", red))
-        (theme / "header.hbs").write_text(header.replace("@@DOCS_CURRENT@@", ' aria-current="page"').replace("@@MOD_CURRENT@@", "").replace("@@DASHBOARD_CURRENT@@", "").replace("@@MARKETPLACE_LINK@@", marketplace_link(False)))
+        (theme / "header.hbs").write_text(header.replace("@@DOCS_CURRENT@@", ' aria-current="page"').replace("@@MOD_CURRENT@@", "").replace("@@DASHBOARD_CURRENT@@", "").replace("@@BENCHMARKS_CURRENT@@", "").replace("@@MARKETPLACE_LINK@@", marketplace_link(False)))
         environment = dict(os.environ, **{
             "MDBOOK_OUTPUT__HTML__THEME": "theme",
             "MDBOOK_OUTPUT__HTML__ADDITIONAL_CSS": '["theme/cinnabar.css"]',
@@ -97,6 +100,13 @@ def frame_chapters(book):
         if end > 0:
             html = html[:end] + foot + html[end:]
         page.write_text(html)
+
+
+def benchmark_parts():
+    """Render the sample benchmark with the page's own script, so the page is complete before any script runs."""
+    built = subprocess.run(["node", str(HERE / "build-benchmarks.mjs"), str(BENCHMARK_SAMPLE)],
+                           check=True, capture_output=True, encoding="utf-8")
+    return {f"@@BENCHMARK_{name.upper()}@@": value for name, value in json.loads(built.stdout).items()}
 
 
 def link_release_assets(page, config):
@@ -164,6 +174,7 @@ def build(repository, output, marketplace_backend="http"):
     config["unique_count_url"] = api_origin.rstrip("/") + "/v1/users/count"
     config["download_count_url"] = api_origin.rstrip("/") + "/v1/downloads/count"
     config["online_history_url"] = api_origin.rstrip("/") + "/v1/presence/history"
+    config["benchmarks_url"] = api_origin.rstrip("/") + "/v1/benchmarks"
     if marketplace_backend not in {"http", "mock"}:
         raise ValueError("marketplace backend must be http or mock")
     config["marketplace"] = {"api_url": api_origin.rstrip("/") + "/v1", "backend": marketplace_backend}
@@ -180,6 +191,7 @@ def build(repository, output, marketplace_backend="http"):
         "@@WARNING@@": WARNING,
         "@@SITE_HEADER_STYLES@@": (HERE / "site-header.css").read_text(encoding="utf-8"),
         "@@ARCADE_STYLES@@": (HERE / "arcade.css").read_text(encoding="utf-8"),
+        **benchmark_parts(),
     }
     output.mkdir(parents=True, exist_ok=True)
     header = (HERE / "site-header.html.in").read_text(encoding="utf-8")
@@ -191,6 +203,7 @@ def build(repository, output, marketplace_backend="http"):
         page_header = header.replace("@@DOCS_CURRENT@@", "").replace(
             "@@MOD_CURRENT@@", ' aria-current="page"' if target.startswith("mod/") else "").replace(
             "@@DASHBOARD_CURRENT@@", ' aria-current="page"' if target.startswith("dashboard/") else "").replace(
+            "@@BENCHMARKS_CURRENT@@", ' aria-current="page"' if target.startswith("benchmarks/") else "").replace(
             "@@MARKETPLACE_LINK@@", marketplace_link(target.startswith("mods/")))
         page = (HERE / template).read_text(encoding="utf-8").replace("@@SITE_HEADER@@", page_header)
         for marker, value in replacements.items():
@@ -204,6 +217,8 @@ def build(repository, output, marketplace_backend="http"):
     for capture in MOD_CAPTURES:
         shutil.copyfile(HERE / "assets" / "mod" / capture, output / "mod" / capture)
     (output / "marketplace.css").write_text((HERE / "marketplace.css").read_text(encoding="utf-8").replace("@@RED@@", red), encoding="utf-8")
+    shutil.copyfile(HERE / "benchmarks.css", output / "benchmarks.css")
+    shutil.copyfile(HERE / "benchmarks.js", output / "benchmarks.js")
     serialized = json.dumps(capabilities, ensure_ascii=True)
     (output / "marketplace-capabilities.js").write_text(
         '(function(data){if(typeof module!=="undefined"&&module.exports)module.exports=data;'

@@ -37,6 +37,19 @@
   --scanline: #00000052;
   --gutter: clamp(16px, 4vw, 64px);
   --page: 1360px;
+  /* The spacing scale, and the tap target for pages that people mostly read on a phone. */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-64: 64px;
+  --space-96: 96px;
+  --target: 48px;
   --site-header-height: 64px;
   /* Two whole 2px steps cut from each corner of a pixel box, and the single step inside its 2px edge. */
   --step-2: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
@@ -63,13 +76,13 @@ input, textarea { caret-color: var(--red-line); }
 /* Header: the cabinet's marquee strip. The brand and nav are pixel caps; the current page carries the menu cursor. */
 .site-header { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: var(--site-header-height); padding-inline: var(--gutter); border-bottom: 2px solid transparent; }
 .site-header a { box-sizing: border-box; transition: color .12s steps(2, end), background-color .12s steps(2, end); }
-.site-header .brand-home { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding-right: 4px; color: var(--ink); font: 700 16px/1 var(--pixel); letter-spacing: 0; text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; }
+.site-header .brand-home { display: inline-flex; align-items: center; gap: 10px; min-height: var(--target); padding-right: 4px; color: var(--ink); font: 700 16px/1 var(--pixel); letter-spacing: 0; text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; }
 .site-header .brand-home img { width: 28px; height: 28px; }
 .site-header .socials { display: flex; align-items: center; gap: 4px; margin-right: -12px; }
-.site-header .socials a { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 12px; color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; white-space: nowrap; -webkit-font-smoothing: none; }
+.site-header .socials a { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target); padding: 0 12px; color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; white-space: nowrap; -webkit-font-smoothing: none; }
 .site-header .socials a[hidden] { display: none; }
 .site-header .socials svg { width: 20px; height: 20px; fill: currentColor; }
-.site-header .socials .github, .site-header .socials .discord { width: 44px; padding: 0; }
+.site-header .socials .github, .site-header .socials .discord { width: var(--target); padding: 0; }
 .site-header .github span, .site-header .discord span { display: none; }
 .site-header .socials a:hover { background: var(--hover-wash); color: var(--ink); }
 .site-header .socials a:active { background: var(--press-wash); }
@@ -128,19 +141,26 @@ input, textarea { caret-color: var(--red-line); }
 .channel-option[aria-checked="true"]::before { background: var(--red-line); box-shadow: inset 0 0 0 2px var(--red-line), inset 0 0 0 4px var(--raise); }
 .channel-option .hint { display: block; margin-top: 8px; color: var(--soft); font: 400 14px/1.4 var(--sans); text-transform: none; }
 
-/* Five nav links need their short labels below 760px, and the wordmark gives way below 560px, so the row never
-   overflows the screen. */
-@media (max-width: 760px) {
+/* Six nav links need their short labels below 880px, the wordmark gives way below 660px and the GitHub icon below
+   560px, so the row never overflows the screen. */
+@media (max-width: 880px) {
   .site-header .nav-long { display: none; }
   .site-header .nav-short { display: inline; }
 }
-@media (max-width: 560px) {
+@media (max-width: 660px) {
+  .site-header .brand-home { min-width: var(--target); }
   .site-header .brand-home span { display: none; }
 }
+@media (max-width: 560px) {
+  .site-header .socials .github { display: none; }
+}
 
-/* With the staff-only Dashboard tab showing, the wordmark and the GitHub icon give way sooner. */
-@media (max-width: 860px) {
+/* With the staff-only Dashboard tab showing, the wordmark, the GitHub icon and then Benchmarks give way sooner. */
+@media (max-width: 1020px) {
   .site-header:has(.dashboard-link:not([hidden])) :is(.brand-home span, .github) { display: none; }
+}
+@media (max-width: 560px) {
+  .site-header:has(.dashboard-link:not([hidden])) .socials .benchmarks-link { display: none; }
 }
 
 @media (max-width: 480px) {
@@ -153,11 +173,19 @@ input, textarea { caret-color: var(--red-line); }
   #channel-toggle .mode { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #download { white-space: nowrap; padding-inline: 12px; gap: 10px; }
   /* Pixel caps stay at 16px on a phone; long labels drop to their short form so every link keeps a 44px target. */
-  .site-header .socials a { padding: 0 6px; }
+  .site-header .socials a { padding: 0 var(--space-4); }
   .site-header .nav-long { display: none; }
   .site-header .nav-short { display: inline; }
-  .site-header .socials a[aria-current="page"] { padding-left: 18px; }
-  .site-header .socials a[aria-current="page"]::before { left: 6px; }
+  .site-header .socials a[aria-current="page"] { padding-left: 14px; }
+  .site-header .socials a[aria-current="page"]::before { left: 4px; }
+}
+
+/* Below 390px five links fill the row, so the Discord icon gives way too. */
+@media (max-width: 389px) {
+  .site-header .socials .discord { display: none; }
+}
+@media (max-width: 340px) {
+  .site-header .socials a { padding: 0 3px; }
 }
 
 /* At 380px and below the start key tightens, and its label may wrap instead of pushing the keys past the screen edge.

@@ -407,7 +407,7 @@ With ground, the five night blues and star, these make the full sixteen-colour s
 
 ## Layout
 
-The page is a centred column of up to 1360px with a fluid gutter of clamp(16px, 4vw, 64px). Spacing follows whole steps of 2, 4, 8, 12, 16, 24, 32, 40, 48 and 64px, so every edge lands on the pixel grid. Touch and pointer targets are at least 44px.
+The page is a centred column of up to 1360px with a fluid gutter of clamp(16px, 4vw, 64px). Spacing follows whole steps of 2, 4, 8, 12, 16, 24, 32, 40, 48 and 64px, so every edge lands on the pixel grid. Touch and pointer targets are at least 44px, and 48px in the shared header and on the benchmarks page.
 
 - **Header** (64px): it floats transparent over the scene on home and `/mod/` and turns solid ground with a 2px line edge as soon as the page scrolls (scroll-driven, solid by `--solid-at`, 120px on both), so content never shows through it. It is solid and sticky on the marketplace and fixed in the book.
 - **Home attract screen**: a full-viewport hero (100svh) on a three-row grid with the HUD score line at the top, the logotype, tagline, edition line, PRESS START and the split key centred in the sky, and the WARNING panel at the fold. Below it come the high-score board in a cabinet frame, a twelve-column gallery (the large sunset spans eight columns and two rows, forest and PvP stack beside it, and cave and river share the last row), and a closing chamber at least 760px tall with platform keys.
@@ -416,7 +416,7 @@ The page is a centred column of up to 1360px with a fluid gutter of clamp(16px, 
 - **Marketplace**: a 7/5 heading row, tabs, then a 220px filter rail beside the result list, a 7/5 project page, and a 220px, fluid, 300px editor.
 - **Book**: a 288px sidebar beside a 64ch reading column. Below 1080px the sidebar becomes a drawer under the fixed header.
 - **Section rhythm**: 96px between sections on home and `/mod/`. At 900px and below home drops to 64px and `/mod/` stays at 96px. The `/mod/` footer sits 128px below the last section.
-- **Breakpoints**: 1100px (the score line drops its average), 900px (everything stacks to one column and section titles drop to 32px), 640px (the score line becomes a two-column grid and the split key fills the width), and 480px (the nav switches to short labels, the brand word hides, the mode key shrinks to its chevron, and module slots go to two columns).
+- **Breakpoints**: 1100px (the score line drops its average), 900px (everything stacks to one column and section titles drop to 32px), 640px (the score line becomes a two-column grid and the split key fills the width), and 480px (the mode key shrinks to its chevron, and module slots go to two columns). The header has its own steps, listed under Navigation.
 - **Scene scale**: the canvas covers its host at a native resolution of the host size ÷ the art scale, which is 4× at 1200px and up, 3× at 640px and up and 2× below, multiplied by the device pixel ratio and rounded to a whole number. Scanline pitch follows the same pixel through `--px`. On narrow screens the formation moves to the far edge, clear of the centred text, and the moon shrinks.
 
 ## Elevation & Depth
@@ -488,9 +488,9 @@ Tags have square corners, a 2px Line Strong border and Archivo 500 13px Soft tex
 - **Error:** the border turns Red Line, with a Red Text message below in Archivo 14px.
 
 ### Navigation
-- **Header:** the brand mark (28px icon) and the word CINNABAR in Silkscreen 700 16px, followed by nav links in Silkscreen 400 16px Soft caps, 44px targets and GitHub and Discord marks as 44px square icon links. Hover applies Hover Wash with Ink text.
+- **Header:** the brand mark (28px icon) and the word CINNABAR in Silkscreen 700 16px, followed by nav links in Silkscreen 400 16px Soft caps, 48px targets and GitHub and Discord marks as 48px square icon links. Hover applies Hover Wash with Ink text.
 - **Current page:** the arcade menu cursor, a 6×10 stepped triangle in Red Line, sits left of an Ink label. The book's sidebar and the marketplace review queue reuse the same cursor.
-- **Phone (≤480px):** the brand word hides, "Official Mod" becomes "Mod" and "Marketplace" becomes "Market". The visible text is always the link's accessible name.
+- **Narrow (≤880px):** "Official Mod" becomes "Mod", "Marketplace" becomes "Market" and "Benchmarks" becomes "Bench". The brand word hides at 660px, the GitHub mark at 560px and the Discord mark below 390px. The visible text is always the link's accessible name.
 - **Tabs (marketplace):** Silkscreen 16px caps with a 4px Red Line rule under the current tab.
 
 ### Score Line (signature)
@@ -519,6 +519,15 @@ Wherever a download follows the chosen channel (under the split key, in the inst
 
 ### Skip Link
 The first Tab stop on home, `/mod/`, the not-found page and every chapter of the book is a Box Ink key in pixel caps that stays off screen until focused. It reads "Skip to content", or "Skip to chapter" in the book.
+
+### Benchmarks (`/benchmarks/`)
+An Operate surface with no scene, effects or logotype. One Cabinet Frame holds the headline comparison; everything else is rows on the ground with 2px Line dividers.
+- **Numbers** are Archivo with tabular figures, 40px 800 for average FPS and 24px 700 for the rest. They are never Silkscreen, whose 4 reads as a 9 at these sizes.
+- **Bars** start at zero and share one scale per column. Cinnabar is Red Line and every other client is Quiet, always beside its name and value.
+- **Status pills** are a 28px outlined box with a 10px pixel mark and a word in pixel caps. Each status has its own mark, so none depends on colour. Failed also takes a Red Line edge.
+- **Filters** are 56px pixel boxes. The chosen one takes Box Select and the menu cursor, which leaves the power-up key as the only filled control.
+- **Below 1100px** each table row becomes a block with the column's name beside every value.
+- **Tokens:** colours and spaces come from `site-header.css` (`--space-*`, `--target`). Targets here and in the shared header are 48px.
 
 ### Not-Found Page
 Any missing address outside the book gets a still page on the ground colour: the shared header, a ruled pixel title, one sentence, and three Pixel Box Keys back to Home, Official Mod and Docs. It runs no scene and no effects.

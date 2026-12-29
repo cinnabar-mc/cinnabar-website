@@ -351,7 +351,7 @@
   </main>
   <footer class="page-foot wrap">
     <span class="foot-brand"><img src="@@FAVICON@@" alt="" width="24" height="24">Cinnabar</span>
-    <nav aria-label="Footer"><a href="/mod/">Official Mod</a><a href="/docs/modding/">Docs</a><a href="https://discord.gg/MeEz7BEHcM">Discord</a></nav>
+    <nav aria-label="Footer"><a href="/mod/">Official Mod</a><a href="/benchmarks/">Benchmarks</a><a href="/docs/modding/">Docs</a><a href="@@REPOSITORY_URL@@">GitHub</a><a href="https://discord.gg/MeEz7BEHcM">Discord</a></nav>
     <p>Not affiliated with Mojang or Microsoft.</p>
   </footer>
   <dialog id="install-dialog" aria-labelledby="install-title">

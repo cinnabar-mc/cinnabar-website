@@ -117,6 +117,7 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(config["unique_count_url"], "https://fixture-api.invalid/v1/users/count")
         self.assertEqual(config["download_count_url"], "https://fixture-api.invalid/v1/downloads/count")
         self.assertEqual(config["online_history_url"], "https://fixture-api.invalid/v1/presence/history")
+        self.assertEqual(config["benchmarks_url"], "https://fixture-api.invalid/v1/benchmarks")
         self.assertEqual(config["assets"], self.config["assets"])
         self.assertEqual(config["manual_assets"], self.config["manual_assets"])
         release = urlsplit(config["release_url"])
@@ -135,6 +136,7 @@ class RenderTests(unittest.TestCase):
             "mods", "marketplace", "marketplace.css", "marketplace-capabilities.js",
             "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js", "marketplace-page.js", "dashboard.js", "dashboard",
             "marketplace-validation.js", "marketplace.js", "validator",
+            "benchmarks", "benchmarks.css", "benchmarks.js",
             "arcade-scene.js", "arcade-ui.js", "arcade-chart.js",
             "favicon.svg", "apple-touch-icon.png", "robots.txt", "sitemap.xml", "llms.txt",
         })
@@ -196,6 +198,27 @@ class RenderTests(unittest.TestCase):
             self.assertIn("hidden", tab)
             self.assertEqual(tab.get("aria-current"), "page" if route.startswith("dashboard/") else None)
 
+    def test_benchmarks_page_is_linked_everywhere_and_complete_without_scripts(self):
+        """Link the page from every header, mark it current only on itself, and publish the sample already rendered."""
+        RENDER.build(self.repository, self.output)
+        for route in ["index.html", "mod/index.html", "mods/index.html", "benchmarks/index.html", "dashboard/index.html", "404.html",
+                      "docs/modding/index.html"]:
+            page = Page()
+            page.feed((self.output / route).read_text(encoding="utf-8"))
+            link, = [attrs for tag, attrs, _ in page.elements if tag == "a" and attrs.get("class") == "benchmarks-link"]
+            self.assertEqual(link["href"], "/benchmarks/")
+            self.assertEqual(link.get("aria-current"), "page" if route.startswith("benchmarks/") else None)
+        html = (self.output / "benchmarks/index.html").read_text(encoding="utf-8")
+        self.assertNotIn("@@", html)
+        page = Page()
+        page.feed(html)
+        self.assertEqual([script["src"] for script in page.scripts if "src" in script], ["/downloads.js", "/benchmarks.js"])
+        self.assertIn(("link", {"rel": "stylesheet", "href": "/benchmarks.css"}), [(tag, attrs) for tag, attrs, _ in page.elements])
+        self.assertIn("Sample data · awaiting first live rig upload", html)
+        self.assertEqual(sum(tag == "tr" and "data-client" in attrs for tag, attrs, _ in page.elements), 3)
+        for name in ("benchmarks.css", "benchmarks.js"):
+            self.assertEqual((self.output / name).read_bytes(), (SITE / name).read_bytes())
+
     def test_direct_downloads_are_real_links_before_any_script_runs(self):
         """Give every platform link its Beta address at build time, and make the main key lead to them without scripts."""
         RENDER.build(self.repository, self.output)
@@ -255,7 +278,7 @@ class RenderTests(unittest.TestCase):
     def test_every_page_starts_with_a_skip_link_to_its_content(self):
         """Make the first Tab stop on the home page, the mod page, the not-found page and each chapter skip the header."""
         RENDER.build(self.repository, self.output)
-        for route, target in (("index.html", "content"), ("mod/index.html", "content"), ("404.html", "content"),
+        for route, target in (("index.html", "content"), ("mod/index.html", "content"), ("benchmarks/index.html", "content"), ("404.html", "content"),
                               ("docs/modding/guides/getting-started.html", "mdbook-content"),
                               ("docs/modding/index.html", "mdbook-content")):
             page = Page()

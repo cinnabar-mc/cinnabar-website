@@ -120,9 +120,9 @@ page, the mod and the book), also with status 404. No route falls back to the la
 HUD Layout, profiles and import steps. The download button uses the shared API origin
 and the anonymous `/v1/mod/download` endpoint. The home page, mod page and book
 share the same navigation, with the current destination marked on each page. Every
-page also links to the marketplace; the book hides that link below 1080 px, where it
-would run into the sidebar and search controls. Below 760 px the header uses short labels
-("Market", "Mod"), and below 560 px it drops the wordmark.
+page also links to the marketplace and the benchmarks; the book hides those links below 1080 px and
+1200 px, where they would run into the sidebar and search controls. Below 880 px the header uses short labels
+("Market", "Bench", "Mod"), below 660 px it drops the wordmark, below 560 px the GitHub icon and below 390 px the Discord icon.
 
 `assets/mod/` holds three in-game screenshots of the released mod in a
 local world, taken at 1920×1080 and saved as WebP: the Mods menu (`mods.webp`), Keystrokes settings
@@ -143,6 +143,40 @@ JetBrains Mono, all OFL) live in `assets/fonts/` beside their licenses and publi
 The pixel scenes on the home and mod pages are drawn at runtime by `arcade-scene.js`; no
 raster ships for them. `arcade-ui.js` runs the score line and effects switch, and
 `arcade-chart.js` redraws the player chart on a pixel grid from `history.js`'s output.
+
+## Benchmarks
+
+`/benchmarks/` compares Cinnabar, Retail Bedrock and Perlin on one PC, using runs from
+[client-benchmarks](https://github.com/cinnabar-mc/client-benchmarks). `benchmarks.js` renders the results both at build
+time (`build-benchmarks.mjs`) and in the browser, so the page is complete before any script or request runs.
+
+Until a live run exists the page shows `assets/benchmarks/windows-rx570.synthetic.json`, labelled as sample data. Its
+numbers are fictional and must never be presented as measured. It is the unmodified output of these commands at the
+commit named by `SAMPLE_COMMIT` in `benchmarks.js`:
+
+```sh
+client-benchmarks demo --out demo.cbench.zip
+client-benchmarks reduce demo.cbench.zip
+```
+
+The page requests `GET /v1/benchmarks` from the shared API origin once per visit and again on Refresh, with a five-second
+timeout. The API does not serve this route yet. The page expects `{"runs": [...]}`, where each run is the output of
+`client-benchmarks reduce` with `"synthetic": false` and these optional fields:
+
+| Field | Value |
+| --- | --- |
+| `recorded_at` | ISO 8601 time of the capture. The newest run on each PC is shown |
+| `gpu_driver`, `os_version` | Short plain text |
+| `builds.cinnabar` | Commit hash, linked to the client repository |
+| `builds.retail`, `builds.perlin` | Version strings |
+
+- A missing optional field reads "Not recorded". A run with any other missing, unknown or impossible value is not shown;
+  the page counts it as unreadable. A run marked `synthetic` is never accepted as live.
+- `verified_lab` and `community_verified` runs read "Verified"; `custom` runs read "Self-reported".
+- A scene with an unmatched or invalid visit keeps its speeds, says why, and names no winner.
+- An empty list and a 404 both mean nothing has been uploaded. Any other failure says so beside the results and offers a retry.
+  Send `Access-Control-Allow-Origin` on errors too: without it a browser cannot tell a 404 from a lost connection.
+- The chosen PC, render distance and scene are kept in the address.
 
 ## Player presence
 
