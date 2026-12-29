@@ -455,7 +455,7 @@
   }
 
   /** The start of a file's SHA-256, with a key that copies all of it and reports in the given section. */
-  const digest = (run, place) => `<span class="digest"><span class="digest-name">SHA-256</span><code>${run.digest.slice(0, 10)}…</code><button type="button" class="box-key" id="${place}-digest-${run.id}" data-digest="${run.digest}" data-status="${place}-status" aria-label="Copy the SHA-256 of ${esc(run.id)}">Copy</button></span>`;
+  const digest = (run, place) => `<span class="digest"><span class="digest-name">SHA-256</span><code>${run.digest.slice(0, 10)}…</code><button type="button" class="box-key" id="${place}-digest-${run.id}" data-digest="${run.digest}" data-status="${place}-status" aria-label="Copy the SHA-256 of ${esc(run.id)}">Copy</button></span><span class="digest-note" id="${place}-digest-${run.id}-note"></span>`;
   const fileOf = (view, run) => `${view.files}/${run.id}`;
 
   /** Every recent publication from this PC, whatever its outcome, with what is needed to check it. */
@@ -471,7 +471,7 @@
     const table = (part, label) => `<table class="rows runs" role="table" aria-label="${label}"><thead role="rowgroup"><tr role="row">${heads([["Recorded"], ["Status"], ["Scenes"], ["Commit"], ["GPU driver"], ["SHA-256"], ["File"]])}</tr></thead><tbody role="rowgroup">${part.map(row).join("")}</tbody></table>`;
     return `<h2 id="runs-title">Recent runs</h2><p class="intro">Everything recently published from this PC, including withheld and failed runs. Each file is JSON with every frame time, and you can check your copy against its SHA-256.</p>`
       + table(runs.slice(0, recent), "Recent runs") + (runs.length > recent ? `<details class="more"><summary>${count(runs.length - recent, "older run")}</summary>${table(runs.slice(recent), "Older runs")}</details>` : "")
-      + '<p class="copy-status" id="runs-status" role="status"></p>';
+      + '<p class="visually-hidden" id="runs-status" role="status"></p>';
   }
 
   /** How the chosen scene was measured. A fact that was not recorded says so. */
@@ -491,7 +491,7 @@
       ? `No game ran for the sample, so it has no driver, build or date. It comes from ${external(`${REPOSITORY}/blob/${SAMPLE_COMMIT}/examples/windows-rx570.synthetic.html`, "the example report")} in the benchmark’s repository.`
       : `The newest verified run of ${esc(series.name)}. Every client ran on the same PC with these settings, and an outside tool timed the frames.`;
     // Recent runs stop at 100, so an older result needs its own way to its file.
-    const proof = run ? `<div class="proof"><a href="${esc(fileOf(view, run))}">Run file<span class="visually-hidden"> ${esc(run.id)}</span></a>${digest(run, "setup")}</div><p class="copy-status" id="setup-status" role="status"></p>` : "";
+    const proof = run ? `<div class="proof"><a href="${esc(fileOf(view, run))}">Run file<span class="visually-hidden"> ${esc(run.id)}</span></a>${digest(run, "setup")}</div><p class="visually-hidden" id="setup-status" role="status"></p>` : "";
     return `<h2 id="setup-title">Test setup</h2><p class="intro">${source}</p>${proof}<dl class="facts">${facts.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>`;
   }
 
@@ -615,7 +615,7 @@
   /** Marks one copy button as done and puts every other back. */
   function copied(button) {
     for (const other of document.querySelectorAll("[data-digest], #copy-command")) other.textContent = other === button ? "Copied" : "Copy";
-    if (!button) for (const id of ["copy-status", "runs-status", "setup-status"]) if (element(id)) element(id).textContent = "";
+    if (!button) for (const note of document.querySelectorAll("#copy-status, #runs-status, #setup-status, .digest-note")) note.textContent = "";
   }
   /** Copies text and says so on the button and to screen readers. When copying is blocked, `fallback` explains what to do instead. */
   async function copy(button, text, id, done, fallback) {
@@ -625,7 +625,10 @@
       await navigator.clipboard.writeText(text);
       copied(button);
       element(id).textContent = done;
-    } catch (_) { element(id).textContent = fallback(); }
+    } catch (_) {
+      const message = element(id).textContent = fallback(), note = element(button.id + "-note");
+      if (note) note.textContent = message;
+    }
   }
 
   document.addEventListener("click", event => {

@@ -27,6 +27,8 @@ const STATES = {
   withheldPc: {body: live(), search: '?rig=rig-b'}, highResolution: {body: live(), search: '?resolution=1440p'}, simplified: {body: live(), search: '?scene=vista_96_lod'},
   near: {body: live(), search: '?distance=12'}, join: {body: live(), search: '?scene=cold_join'}, sampleSimplified: {body: EMPTY, search: '?distance=96'},
   sameGpu: {body: live(value => { for (const run of value.runs) if (run.rigId === 'rig-b') run.hardware = value.rigs[0].hardware; })},
+  unpaired: {body: live(value => { for (const series of value.rigs[0].series) series.latest.pairs = []; })},
+  halfPaired: {body: live(value => { for (const series of value.rigs[0].series) series.latest.pairs = series.latest.pairs.filter(pair => ![pair.left, pair.right].includes('perlin')); })},
   mac: {body: EMPTY, search: '?rig=placeholder:macos'}, macFailed: {search: '?rig=placeholder:macos'},
   otherPc: {body: live(value => { value.runs = []; value.rigs[0].hardware = {os: 'linux', cpu: 'other', gpu: 'other', ram_gib: 16, refresh_hz: 60}; })},
 };
@@ -71,7 +73,13 @@ async function problems(page) {
   await page.evaluate(() => { for (const drawer of document.querySelectorAll('details')) drawer.open = true; });
   if (!await page.evaluate(() => 'axe' in window)) await page.addScriptTag({content: axe});
   return page.evaluate(async () => {
-    const seen = node => { const {width, height} = node.getBoundingClientRect(); return width > 0 && height > 0 && !node.closest('.skip-to-content, .visually-hidden'); };
+    // Bars that stick would cover whatever the page is scrolled to.
+    scrollTo(0, 0);
+    // A box can fit while the words in it run past its edge, so both are measured.
+    const extent = node => { const range = document.createRange(), box = node.getBoundingClientRect(); range.selectNodeContents(node); const text = node.children.length ? box : range.getBoundingClientRect();
+      return text.width ? {left: Math.min(box.left, text.left), right: Math.max(box.right, text.right), top: Math.min(box.top, text.top), bottom: Math.max(box.bottom, text.bottom)} : box; };
+    // Words kept only for screen readers sit in a box of one pixel.
+    const seen = node => { const {width, height} = node.getBoundingClientRect(); return width > 1 && height > 1 && !node.closest('.skip-to-content, .visually-hidden'); };
     const name = node => (node.id || node.className || node.tagName) + ': ' + node.textContent.trim().slice(0, 40), all = selector => [...document.querySelectorAll(selector)].filter(seen);
     const report = await axe.run(document, {runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']});
     // Only links inside a sentence are exempt from the target size.
@@ -81,13 +89,13 @@ async function problems(page) {
     const digits = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) { const {data, parentElement: node} = walker.currentNode; if (/\d/.test(data) && !node.closest('script, style') && !getComputedStyle(node).fontVariantNumeric.includes('tabular-nums')) digits.push(name(node)); }
     const edge = document.documentElement.clientWidth, strips = node => node.closest('.keys, thead');
-    const outside = all('body *').filter(node => !strips(node) && node.getBoundingClientRect().right > edge + .5).map(name);
+    const outside = all('body *').filter(node => !strips(node) && extent(node).right > edge + .5).map(name);
     const clipped = all('tbody th, tbody td, .value, .pill, button, dd, .badge').filter(node => node.scrollWidth > node.clientWidth + 1).map(name);
-    const boxes = all('.scores tbody :is(th, td), .rows tbody :is(th, td), .rows tbody :is(a, button), .digest > *, .lead-line > *, .evidence > *, .rows tbody small, .keys button, .facts dt, .proof > *, .pill, .value > *, .word, .notice p, .notice button, .chart figcaption, .chart li, .plot .scale, .plot .date, .headline h2, .verdict, caption > *, .jump a');
+    const boxes = all('.scores tbody :is(th, td), .rows tbody :is(th, td), .rows tbody :is(a, button), .digest > *, .digest-note, .lead-line > *, .evidence > *, .rows tbody small, .keys button, .facts dt, .proof > *, .pill, .value > *, .word, .notice p, .notice button, .chart figcaption, .chart li, .plot .scale, .plot .date, .headline h2, .verdict, caption > *, .jump a');
     const overlap = [];
     boxes.forEach((first, at) => { for (const second of boxes.slice(at + 1)) {
       if (first.contains(second) || second.contains(first)) continue;
-      const a = first.getBoundingClientRect(), b = second.getBoundingClientRect();
+      const a = extent(first), b = extent(second);
       if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlap.push(name(first) + ' / ' + name(second));
     } });
     // A point just inside each edge of a control has to reach that control.
@@ -160,6 +168,47 @@ test('a shared link waits under one line, without a word about the sample', asyn
   assert.equal((await page.locator('.notice > div').innerText()).trim(), 'Checking for live results…');
   assert.equal(await page.locator('.headline').isVisible(), false);
   await context.close();
+});
+
+test('a blocked copy explains itself under its own key, and the whole SHA-256 fits', async t => {
+  const digest = live().runs[0].sha256, wrong = [];
+  for (const width of [320, 390, 600, 1281, 1440]) {
+    const page = await open(t, STATES.live, {width, height: 844});
+    if (!page) return;
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new DOMException('Denied', 'NotAllowedError')); });
+    for (const place of ['runs', 'setup']) {
+      await page.click(`#${place}-digest-fixture-08`);
+      await page.waitForFunction(place => document.getElementById(place + '-status').textContent, place);
+      // The text itself is measured, because a box can fit while the words in it run past its edge.
+      const {shown, overflow, below} = await page.evaluate(([digest, id]) => {
+        const text = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
+        const notes = [...document.querySelectorAll('p, span')].filter(node => !node.children.length && node.textContent.includes(digest) && !node.closest('.visually-hidden') && node.getBoundingClientRect().width > 20);
+        return {shown: notes.length, overflow: Math.max(0, ...notes.map(node => Math.round(text(node).right - innerWidth))), below: notes.map(node => Math.round(text(node).top - document.getElementById(id).getBoundingClientRect().bottom))};
+      }, [digest, `${place}-digest-fixture-08`]);
+      if (shown !== 1 || overflow || below[0] < 0 || below[0] > 24) wrong.push(`${place} ${width}: shown ${shown}, past the edge ${overflow}, below the key ${below}`);
+      const found = await problems(page);
+      if (Object.keys(found).length) wrong.push(`${place} ${width}: ${JSON.stringify(found)}`);
+    }
+    await page.done();
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test('an unavailable comparison never reaches the status beside it', async t => {
+  const wrong = [];
+  for (const name of ['unpaired', 'halfPaired', 'live']) for (const width of [1281, 1320, 1440]) {
+    const page = await open(t, STATES[name], {width, height: 900});
+    if (!page) return;
+    const {words, gap} = await page.evaluate(() => {
+      const right = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect().right; };
+      const lines = [...document.querySelectorAll('.compared tbody .lead-line i')];
+      return {words: lines.map(node => node.textContent), gap: Math.min(...lines.map(node => node.closest('tr').querySelector('.pill').getBoundingClientRect().left - right(node)))};
+    });
+    assert.equal(words.includes('Unavailable'), name !== 'live');
+    if (gap <= 0) wrong.push(`${name} ${width}: ${gap.toFixed(2)}px`);
+    await page.done();
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('two PCs with one GPU can be told apart on a phone', async t => {

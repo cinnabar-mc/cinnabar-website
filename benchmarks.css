@@ -127,8 +127,8 @@ thead th small { display: block; margin-top: var(--space-4); color: var(--quiet)
 .rows tbody td b { color: var(--ink); font-weight: 700; }
 .rows .number { text-align: right; }
 .rows small { display: block; color: var(--soft); font-size: 14px; font-weight: 400; line-height: 1.4; }
-.compared .compare { width: 24%; padding-left: var(--space-24); }
-.compared .status { width: 19%; }
+.compared .compare { width: 29%; padding-left: var(--space-24); }
+.compared .status { width: 14%; }
 .compared thead th { white-space: nowrap; }
 .compared .status small { margin-top: var(--space-4); }
 .rows th button { position: relative; display: block; width: 100%; min-height: var(--target); padding: var(--space-12) 0; border: 0; background: none; color: var(--ink); font: 600 16px/1.3 var(--sans); text-align: left; text-transform: none; text-decoration: underline var(--line-control) 2px; text-underline-offset: 4px; -webkit-font-smoothing: antialiased; }
@@ -209,7 +209,9 @@ code { font: 400 14px/1.5 var(--mono); }
 .runs td > a, .file-link { display: inline-flex; align-items: center; min-width: var(--target); min-height: var(--target); }
 .digest { display: inline-flex; align-items: center; gap: var(--space-12); }
 .digest .box-key { min-width: 104px; }
-#runs-status:empty { min-height: 0; margin: 0; }
+/* What to do when a copy is blocked, on a line of its own under the key that was pressed. */
+.digest-note { display: block; flex: 1 0 100%; min-width: 0; padding-bottom: var(--space-8); color: var(--soft); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.digest-note:empty { display: none; }
 
 .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 var(--space-32); margin-top: var(--space-24); }
 .facts div { min-width: 0; min-height: 64px; padding-block: var(--space-12); border-top: 2px solid var(--line); }
@@ -224,7 +226,6 @@ code { font: 400 14px/1.5 var(--mono); }
 .proof a { display: inline-flex; align-items: center; min-height: var(--target); font-weight: 600; }
 .proof .digest-name { color: var(--quiet); }
 .runs .digest-name { display: none; }
-#setup-status:empty { min-height: 0; margin: 0; }
 
 .command { display: flex; align-items: stretch; gap: var(--space-8); margin-top: var(--space-24); }
 .command pre { flex: 1; min-width: 0; padding: var(--space-16); border: 2px solid var(--line-control); font: 400 14px/1.7 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -233,7 +234,7 @@ code { font: 400 14px/1.5 var(--mono); }
 .box-key { flex: none; min-width: 112px; min-height: var(--target); padding: 0 var(--space-12); border: 4px solid; border-image: var(--box-control) 4 fill / 4px stretch; background: none; color: var(--ink); font-size: 16px; }
 .box-key:hover { border-image-source: var(--box-hover); }
 .box-key:active { transform: translateY(2px); }
-.copy-status { min-height: 1.55em; margin-top: var(--space-8); color: var(--soft); }
+.copy-status { min-height: 1.55em; margin-top: var(--space-8); color: var(--soft); overflow-wrap: anywhere; }
 .links { display: flex; flex-wrap: wrap; gap: 0 var(--space-32); }
 .links a { display: inline-flex; align-items: center; min-height: var(--target); font-weight: 600; }
 
@@ -299,7 +300,7 @@ code { font: 400 14px/1.5 var(--mono); }
   .runs tbody .commit { grid-column: 1 / 6; }
   .runs tbody .driver { grid-column: 6 / 11; }
   .runs tbody .hash { grid-column: 1 / 9; }
-  .runs tbody .file { grid-column: 9 / 11; justify-self: end; white-space: nowrap; }
+  .runs tbody .file { grid-column: 9 / 11; align-self: start; justify-self: end; white-space: nowrap; }
   .runs tbody .file::before { display: none !important; }
   .history tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: var(--space-8) var(--space-16); padding-block: var(--space-12); }
   .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
