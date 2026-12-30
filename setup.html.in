@@ -44,7 +44,7 @@
   <div class="shell">
     <main class="setup" id="setup" data-origin="@@SITE_ORIGIN@@" tabindex="-1">
       <noscript>
-        <p class="notice">Enable JavaScript to see this setup, or paste its link in Cinnabar under Settings → Setups.</p>
+        <p class="notice">Enable JavaScript to see this setup, or enter its 12-character ID in Cinnabar under Settings → Setups.</p>
       </noscript>
     </main>
   </div>

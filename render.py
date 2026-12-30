@@ -44,9 +44,15 @@ BENCHMARK_SAMPLE = HERE / "assets" / "benchmarks" / "windows-rx570.synthetic.jso
 # Each page template and where it is published.
 PAGES = (("index.html.in", "index.html"), ("mod.html.in", "mod/index.html"), ("mods.html.in", "mods/index.html"),
          ("benchmarks.html.in", "benchmarks/index.html"), ("dashboard.html.in", "dashboard/index.html"),
-         ("setup.html.in", "setup/index.html"), ("404.html.in", "404.html"))
-# A shared setup has no single canonical address.
-UNLISTED = {"404.html", "dashboard/index.html", "setup/index.html"}
+         ("profile.html.in", "profile/index.html"), ("setup.html.in", "setup/index.html"), ("404.html.in", "404.html"))
+# The profile and setup templates each serve many addresses.
+UNLISTED = {"404.html", "dashboard/index.html", "profile/index.html", "setup/index.html"}
+# Some apps escape the @ or add a slash when they turn an address into a link.
+REWRITES = (
+    *((f"/{at}:handle{end}", "/profile/") for at in ("@", "%40") for end in ("", "/")),
+    ("/setup/*", "/setup/"),
+    ("/s/*", "/setup/"),
+)
 
 
 def build_book(repository, output, red, header):
@@ -219,7 +225,9 @@ def build(repository, output, marketplace_backend="http"):
         destination.write_text(page, encoding="utf-8")
     for capture in MOD_CAPTURES:
         shutil.copyfile(HERE / "assets" / "mod" / capture, output / "mod" / capture)
-    (output / "marketplace.css").write_text((HERE / "marketplace.css").read_text(encoding="utf-8").replace("@@RED@@", red), encoding="utf-8")
+    for sheet in ("marketplace.css", "profile.css"):
+        (output / sheet).write_text((HERE / sheet).read_text(encoding="utf-8").replace("@@RED@@", red), encoding="utf-8")
+    (output / "_redirects").write_text("".join(f"{path} {page} 200\n" for path, page in REWRITES), encoding="utf-8")
     shutil.copyfile(HERE / "benchmarks.css", output / "benchmarks.css")
     shutil.copyfile(HERE / "benchmarks.js", output / "benchmarks.js")
     serialized = json.dumps(capabilities, ensure_ascii=True)
@@ -230,9 +238,8 @@ def build(repository, output, marketplace_backend="http"):
     shutil.copyfile(output / "mods/index.html", output / "marketplace/index.html")
     for script in ("marketplace-core.js", "marketplace-mock.js", "marketplace-http.js",
                    "marketplace-content.js", "marketplace-validation.js", "marketplace-page.js", "marketplace.js",
-                   "dashboard.js", "setup.js"):
+                   "dashboard.js", "setup.js", "cosmetic-viewer.js", "profile-mock.js", "profile-view.js", "profile.js"):
         shutil.copyfile(HERE / script, output / script)
-    shutil.copyfile(HERE / "_redirects", output / "_redirects")
     subprocess.run(["node", str(HERE / "build-validator.mjs"), str(output / "validator")], check=True)
     (output / "downloads.js").write_text("window.CINNABAR_DOWNLOADS = " + json.dumps(config) + ";\n")
     shutil.copyfile(HERE / "app.js", output / "app.js")

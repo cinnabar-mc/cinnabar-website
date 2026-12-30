@@ -47,9 +47,9 @@ async function page(hash = '#/', stored, http, options = {}) {
     setTimeout: (fn, delay) => { timers.set(++timerId, { fn, at: clock + delay }); return timerId; }, clearTimeout: id => timers.delete(id) };
   const context = vm.createContext({
     window: win, document, location, history: { replaceState() {} }, URLSearchParams, URL,
-    Date: ClockDate, crypto: webcrypto, AbortController, TextDecoder, TextEncoder, Uint8Array, ArrayBuffer,
+    Date: ClockDate, crypto: webcrypto, AbortController, TextDecoder, TextEncoder, Uint8Array, ArrayBuffer, structuredClone,
   });
-  for (const script of ['marketplace-page.js', 'marketplace.js']) vm.runInContext(fs.readFileSync(path.join(root, script), 'utf8'), context);
+  for (const script of ['profile-mock.js', 'marketplace-page.js', 'marketplace.js']) vm.runInContext(fs.readFileSync(path.join(root, script), 'utf8'), context);
   await settle();
   /** Change routes exactly as a browser hashchange would. */
   async function route(hash) { location.hash = hash; listeners.hashchange(); await settle(); }
@@ -415,6 +415,23 @@ test('preview review queue has no live refresh status and no stray placeholder t
   const p = await page('#/staff/queue'); await p.signIn('OreKeeper');
   assert.equal(p.document.querySelector('.refresh-controls'), null);
   assert.doesNotMatch(p.text(), /null/);
+});
+
+test('moderators hide a reported profile with a reason and only admins restore it', async () => {
+  const stored = new Map([['cinnabar.profiles.preview.v1', JSON.stringify({ profiles: {}, hidden: {}, reports: [{ id: 1, account_id: '2535400000000102',
+    handle: 'Reported', bio: '<b>Buy now</b>', reason: 'spam', details: 'Advertising', reporter_name: 'MossyCobble', at: 0, status: 'open', resolution: '' }] })]]);
+  const p = await page('#/staff/profiles', stored);
+  await p.signIn('PixelWarden');
+  const action = label => [...p.document.querySelectorAll('#app button')].find(control => control.textContent === label);
+  await p.click(action('Hide profile'));
+  assert.match(p.text(), /<b>Buy now<\/b>/);
+  assert.match(p.text(), /Note why/);
+  p.document.querySelector('#app textarea').value = 'Spam';
+  await p.click(action('Hide profile'));
+  assert.match(p.text(), /hidden/);
+  assert.equal(action('Restore profile'), undefined);
+  await p.signIn('RedstoneRook');
+  assert.ok(action('Restore profile'));
 });
 
 test('resolved reports do not expose a pull action without an editable reason', async () => {
@@ -819,7 +836,7 @@ test('a null username prompts once after sign-in and across reloads, and chrome 
   assert.equal(p.document.getElementById('username-dialog').open, true);
   assert.equal(p.document.activeElement.id, 'username-input');
   assert.match(p.document.getElementById('account').textContent, /Choose a username/);
-  assert.match(p.document.getElementById('username-note').textContent, /public.*can’t be changed later/);
+  assert.match(p.document.getElementById('username-note').textContent, /public.*can change it once every 30 days/);
   await p.click(p.document.getElementById('username-close'));
   assert.equal(p.document.getElementById('username-dialog').open, false);
   assert.equal(p.document.activeElement.isConnected, true);
@@ -1068,4 +1085,31 @@ test('the marketplace leaves roles to the dashboard and shows its header tab onl
     assert.equal(p.document.querySelector('a[href="#/roles"]'), null);
     assert.doesNotMatch(p.text(), /Contributor|Founder/);
   }
+});
+
+test('profile reports follow the next cursor, retain evidence and separate the player message', async () => {
+  const api = liveApi(liveRelease()), request = api.request, cursor = 'open.125.1.999', actions = [];
+  api.request = async (method, path, body) => {
+    if (path === '/staff/profiles/reports') return { status: 200, next: cursor, body: [{ id: 1, account_id: 'staff', handle: 'SignedIn', status: 'open' }] };
+    if (path === '/staff/profiles/reports?after=' + cursor) return { status: 200, body: [
+      { id: 2, account_id: 'target', handle: 'Before', current_handle: 'After', status: 'open', details: '<script>test</script>' }] };
+    if (method === 'POST') { actions.push([path, body]); return { status: 401, body: { error: 'Sign in again.' } }; }
+    return request(method, path, body);
+  };
+  const p = await page('#/staff/profiles', undefined, api);
+  const action = label => [...p.document.querySelectorAll('#app button')].find(el => el.textContent === label);
+  assert.equal(action('Resolve report'), undefined);
+  assert.equal(action('Hide profile'), undefined);
+  await p.click(action('Load more reports'));
+  assert.match(p.text(), /@After/);
+  assert.match(p.text(), /@Before/);
+  assert.equal(p.document.querySelector('#app script'), null);
+  await p.input('#profile-note-2', 'Internal');
+  await p.input('#profile-reason-2', 'For player');
+  await p.click(action('Hide profile'));
+  assert.deepEqual(JSON.parse(JSON.stringify(actions)), [['/staff/profiles/hide', { id: 'target', hidden: true, reason: 'Internal', player_reason: 'For player' }]]);
+  assert.match(p.text(), /Sign in again/);
+  assert.equal(p.document.querySelector('#profile-note-2').value, 'Internal');
+  await p.click(action('Resolve report'));
+  assert.deepEqual(JSON.parse(JSON.stringify(actions[1])), ['/staff/profiles/reports/2/resolve', { note: 'Internal' }]);
 });

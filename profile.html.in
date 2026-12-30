@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A Cinnabar player’s public profile.">
+  <title>Player profile · Cinnabar</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0708">
+  <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/silkscreen-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/marketplace.css">
+  <link rel="stylesheet" href="/profile.css">
+  <style>@@SITE_HEADER_STYLES@@</style>
+</head>
+<body>
+  <a class="skip-link" href="#app">Skip to profile</a>
+  @@SITE_HEADER@@
+  <div class="shell">
+    <aside class="preview-note" id="preview-note" hidden><p><strong>Design preview</strong> · Sample people and accounts. Nothing is saved to Cinnabar.</p></aside>
+    <main id="app" tabindex="-1"><p class="empty" role="status">Loading profile…</p></main>
+    <noscript><p class="notice">Enable JavaScript to see player profiles.</p></noscript>
+    <p id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+  </div>
+  <script src="/downloads.js" defer></script>
+  <script src="/marketplace-capabilities.js" defer></script>
+  <script src="/marketplace-core.js" defer></script>
+  <script src="/marketplace-content.js" defer></script>
+  <script src="/marketplace-mock.js" defer></script>
+  <script src="/profile-mock.js" defer></script>
+  <script src="/marketplace-http.js" defer></script>
+  <script src="/marketplace-page.js" defer></script>
+  <script src="/cosmetic-viewer.js" defer></script>
+  <script src="/profile-view.js" defer></script>
+  <script src="/profile.js" defer></script>
+</body>
+</html>

@@ -56,8 +56,18 @@ test('Use this setup opens the client with only the setup id', async () => {
   assert.equal(main.querySelector('a[href^="cinnabar:"]').getAttribute('href'), 'cinnabar://setup/' + ID);
 });
 
+test('a short link opens and copies the same setup as the full website link', async () => {
+  const copied = [];
+  const { calls, main } = await page([{ status: 200, body: SETUP }], '/s/' + ID, 'http', link => copied.push(link));
+  assert.equal(calls[0].url, 'https://api.invalid/v1/setups/' + ID);
+  assert.equal(main.querySelector('a[href^="cinnabar:"]').getAttribute('href'), 'cinnabar://setup/' + ID);
+  main.querySelector('button').click();
+  await settle();
+  assert.deepEqual(copied, ['https://cinnabar.gg/setup/' + ID]);
+});
+
 test('an unusable address asks the API for nothing', async () => {
-  for (const pathname of ['/setup/', '/setup/short', '/setup/' + ID + '/more', '/setup/..%2Fmods%2Fxxx',
+  for (const pathname of ['/s/', '/s/' + ID + '/more', '/setup/', '/setup/short', '/setup/' + ID + '/more', '/setup/..%2Fmods%2Fxxx',
     '/setup/AbCdEfGhIj%4B', '/setup/AbCdEfGhIjK.', '/setup/' + ID + 'x']) {
     const { calls, main } = await page([], pathname);
     assert.equal(calls.length, 0, pathname);

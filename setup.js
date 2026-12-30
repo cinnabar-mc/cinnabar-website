@@ -150,7 +150,7 @@
 
   /** Match the response to the requested link before offering a handoff. */
   async function load() {
-    const id = /^\/setup\/([^/]+)\/?$/.exec(window.location.pathname)?.[1];
+    const id = /^\/(?:setup|s)\/([^/]+)\/?$/.exec(window.location.pathname)?.[1];
     if (!id || !ID.test(id)) return message('Setup not found', 'Check the link, or ask its creator for a new one.');
     if (main.contains(document.activeElement)) main.focus();
     main.setAttribute('aria-busy', 'true');

@@ -218,7 +218,7 @@
     const [view, first, second] = String(hash || "").replace(/^#\/?/, "").split("/").filter(Boolean).map(function (part) { try { return decodeURIComponent(part); } catch (_) { return ""; } });
     if (view === "mod" && first) return { view: view, slug: first };
     if (view === "staff") {
-      const tab = ["queue", "reports", "people", "audit"].includes(first) ? first : "queue";
+      const tab = ["queue", "reports", "profiles", "people", "audit"].includes(first) ? first : "queue";
       return { view: view, tab: tab, id: tab === "queue" ? second : undefined };
     }
     if (view === "mine") return { view: view, id: first };

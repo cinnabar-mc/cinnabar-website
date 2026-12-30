@@ -445,7 +445,7 @@ test('mock usernames validate format, reserved and taken names case-insensitivel
     const fresh = await api('GoogleBuilder');
     assert.equal((await fresh.request('POST', '/me/username', { username })).status, 400, String(username));
   }
-  for (const username of ['ADMIN', 'Cinnabar', 'Support', 'MOD', 'Owner']) {
+  for (const username of ['ADMIN', 'Cinnabar', 'Support', 'MOD', 'Owner', 'api', '4dm1n', 'x_Cinnabar']) {
     const fresh = await api('GoogleBuilder');
     const result = await fresh.request('POST', '/me/username', { username });
     assert.equal(result.status, 400); assert.match(result.body.error, /reserved/);
@@ -511,7 +511,7 @@ test('mock username rate limits include failed attempts and expire after ten min
 });
 
 test('mock usernames accept the three and sixteen character boundaries', async () => {
-  for (const username of ['api', 'A1_'.repeat(5) + 'x']) {
+  for (const username of ['abc', 'A1_'.repeat(5) + 'x']) {
     const client = await api('GoogleBuilder');
     assert.equal((await client.request('POST', '/me/username', { username })).status, 200);
   }

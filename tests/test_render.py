@@ -154,14 +154,14 @@ class RenderTests(unittest.TestCase):
             "title.png", "title-720.webp", "title-1440.webp", "docs", "mod", "assets",
             "mods", "marketplace", "marketplace.css", "marketplace-capabilities.js",
             "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js",
-            "marketplace-page.js", "dashboard.js", "dashboard", "setup.js", "setup", "_redirects",
+            "marketplace-page.js", "dashboard.js", "dashboard", "setup.js", "setup",
             "marketplace-validation.js", "marketplace.js", "validator",
             "benchmarks", "benchmarks.css", "benchmarks.js",
             "arcade-scene.js", "arcade-ui.js", "arcade-chart.js",
+            "profile", "profile.css", "profile.js", "profile-view.js", "profile-mock.js", "cosmetic-viewer.js", "_redirects",
             "favicon.svg", "apple-touch-icon.png", "robots.txt", "sitemap.xml", "llms.txt",
         })
         self.assertFalse((self.output / self.config["install_script"]).exists())
-        self.assertEqual((self.output / "_redirects").read_text().split(), ["/setup/*", "/setup/", "200"])
         page = Page()
         page.feed((self.output / "setup/index.html").read_text(encoding="utf-8"))
         self.assertEqual([script["src"] for script in page.scripts if "src" in script],
@@ -206,7 +206,8 @@ class RenderTests(unittest.TestCase):
             self.assertEqual(links[0].get("aria-current"),
                              "page" if route == "mod/index.html" else None)
         self.assertIn((SITE / "site-header.css").read_text(encoding="utf-8"), mod_html)
-        for route in ["index.html", "mod/index.html", "mods/index.html", "dashboard/index.html", "setup/index.html", "404.html", "docs/modding/index.html"]:
+        for route in ["index.html", "mod/index.html", "mods/index.html", "dashboard/index.html", "profile/index.html",
+                      "setup/index.html", "404.html", "docs/modding/index.html"]:
             html = (self.output / route).read_text(encoding="utf-8")
             self.assertNotIn("@@", html)
             page = Page()
@@ -223,11 +224,21 @@ class RenderTests(unittest.TestCase):
             self.assertIn("hidden", tab)
             self.assertEqual(tab.get("aria-current"), "page" if route.startswith("dashboard/") else None)
 
+    def test_profile_and_setup_addresses_serve_their_pages(self):
+        """Both sets of public addresses reach their built pages without a redirect."""
+        RENDER.build(self.repository, self.output)
+        rules = (self.output / "_redirects").read_text(encoding="utf-8").splitlines()
+        profiles = [path + " /profile/ 200" for path in ("/@:handle", "/@:handle/", "/%40:handle", "/%40:handle/")]
+        self.assertEqual(rules, [*profiles, "/setup/* /setup/ 200", "/s/* /setup/ 200"])
+        for _, page in RENDER.REWRITES:
+            self.assertTrue((self.output / page.strip("/") / "index.html").is_file())
+        self.assertNotIn("@@", (self.output / "profile.css").read_text(encoding="utf-8"))
+
     def test_benchmarks_page_is_linked_everywhere_and_complete_without_scripts(self):
         """Link the page from every header, mark it current only on itself, and publish the sample already rendered."""
         RENDER.build(self.repository, self.output)
         for route in ["index.html", "mod/index.html", "mods/index.html", "benchmarks/index.html", "dashboard/index.html",
-                      "setup/index.html", "404.html", "docs/modding/index.html"]:
+                      "profile/index.html", "setup/index.html", "404.html", "docs/modding/index.html"]:
             page = Page()
             page.feed((self.output / route).read_text(encoding="utf-8"))
             link, = [attrs for tag, attrs, _ in page.elements if tag == "a" and attrs.get("class") == "benchmarks-link"]
@@ -306,7 +317,7 @@ class RenderTests(unittest.TestCase):
         """Make the first Tab stop on the home page, the mod page, the not-found page and each chapter skip the header."""
         RENDER.build(self.repository, self.output)
         for route, target in (("index.html", "content"), ("mod/index.html", "content"), ("benchmarks/index.html", "content"), ("404.html", "content"),
-                              ("docs/modding/guides/getting-started.html", "mdbook-content"),
+                              ("setup/index.html", "setup"), ("docs/modding/guides/getting-started.html", "mdbook-content"),
                               ("docs/modding/index.html", "mdbook-content")):
             page = Page()
             page.feed((self.output / route).read_text(encoding="utf-8"))

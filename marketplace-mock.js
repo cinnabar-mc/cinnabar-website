@@ -8,6 +8,15 @@
   const HOUR = 3600000;
   const DAY = 24 * HOUR;
 
+  /** Fold handle spellings the profile service reserves together. */
+  function skeleton(name) {
+    const letters = { 0: 'o', 1: 'i', l: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b' };
+    return name.toLowerCase().replaceAll('_', '').replace(/[01l34578]/g, c => letters[c]);
+  }
+  const RESERVED = new Set(('admin administrator moderator mod staff official support system root owner developer dev contributor founder team help security null undefined anonymous ' +
+    'mojang minecraft microsoft xbox about account api app clip clips dashboard docs download downloads legal login logout marketplace me mods news privacy profile profiles report reports ' +
+    'search servers settings setup setups shop signin signout signup status store terms www').split(' ').map(skeleton));
+
   /** Sample Xbox players with no Cinnabar account, for the preview's dashboard. */
   const SAMPLE_PLAYERS = [{ xuid: "xbox-501", gamertag: "Copper Fern" }, { xuid: "xbox-502", gamertag: "NetherNova" }];
 
@@ -183,10 +192,13 @@
       ["GET", /^\/me$/, function () {
         return ok(sessionBody());
       }],
-      ["POST", /^\/me\/username$/, function (body) {
+      ["POST", /^\/me\/(profile\/)?username$/, function (body, profile) {
         if (!me()) return fail(401, 'Sign in first.');
         if (me().suspended) return fail(403, 'This account is suspended.');
-        if (me().username) return fail(409, 'Your username is already set.');
+        const old = me().username;
+        if (old && !profile) return fail(409, 'Your username is already set.');
+        if (old && old === body.username) return ok(sessionBody());
+        if (me().changeAt > now()) return fail(409, 'You can change your username again on ' + new Date(me().changeAt).toISOString().slice(0, 10) + '.');
         const attempts = (state.username_attempts ||= {});
         attempts[state.session] = (attempts[state.session] || []).filter(at => at > now() - 600000);
         if (attempts[state.session].length >= 5) return fail(429, 'Too many username attempts. Try again in ten minutes.');
@@ -195,20 +207,26 @@
           return fail(400, 'Use 3–16 letters, digits or underscores.');
         }
         const lower = body.username.toLowerCase();
-        if (['cinnabar', 'admin', 'administrator', 'moderator', 'mod', 'staff', 'official', 'support', 'system', 'root', 'owner', 'null', 'undefined'].includes(lower)) {
+        if (RESERVED.has(skeleton(lower)) || skeleton(lower).includes(skeleton('cinnabar'))) {
           return fail(400, 'That username is reserved. Choose another.');
         }
-        if (Object.values(state.accounts).some(account => account.username?.toLowerCase() === lower)) {
+        const holds = state.username_holds ||= {};
+        if (holds[lower] > now() || Object.values(state.accounts).some(account => account.id !== state.session && account.username?.toLowerCase() === lower)) {
           return fail(409, 'That username is taken. Choose another.');
+        }
+        if (old) {
+          me().changeAt = now() + 30 * DAY;
+          if (old.toLowerCase() !== lower) holds[old.toLowerCase()] = me().changeAt;
         }
         me().username = body.username;
         return ok(sessionBody());
       }],
-      ["GET", /^\/auth\/personas$/, function () { return ok(PERSONAS); }],
+      ["GET", /^\/auth\/personas$/, function () { return ok(PERSONAS.map(p => ({ ...p, username: state.accounts[p.id].username }))); }],
       ["POST", /^\/auth\/preview$/, function (body) {
         const persona = PERSONAS.find(function (p) { return p.id === body.id; });
         if (!persona) return fail(400, "Unknown sample account.");
         state.session = persona.id;
+        state.signedInAt = now();
         return ok({ account: state.accounts[persona.id] });
       }],
       ["POST", /^\/auth\/signout$/, function () { state.session = null; return ok({}); }],
@@ -427,12 +445,21 @@
         return ok(target);
       }],
       ["GET", /^\/staff\/audit$/, function () {
-        return staffOnly() || ok(state.audit.filter(row => !row.restricted || core.atLeast(me(), 'admin')).slice(0, 200).map(function (entry) { return Object.assign({ actor_name: name(entry.actor) }, entry); }));
+        return staffOnly() || ok(state.audit.filter(row => !row.restricted || core.atLeast(me(), 'admin')).slice(0, 200).map(entry => ({
+          ...entry, actor_name: name(entry.actor),
+          ...(entry.action.includes('profile') ? { target_name: name(entry.target), note: entry.target === me().id ? '' : entry.note } : {}),
+        })));
       }],
     ];
 
     return {
       backend: "mock",
+      /** Resolve sample identities by stable ID, including after a rename or unlink. */
+      previewAccount: id => Object.hasOwn(state.accounts, id) ? state.accounts[id] : null,
+      /** Share the preview session and staff history with profile moderation. */
+      recentSignIn: () => state.signedInAt + 600000 > now(),
+      logProfile(action, id, note) { log(action, id, note); save(); },
+      now,
       /** Answers one request as the API would, persisting any change. */
       request: function (method, path, body) {
         for (const route of routes) {
