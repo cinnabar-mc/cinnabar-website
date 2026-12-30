@@ -323,7 +323,7 @@ test('a runtime without redirect:error requests manual handling and rejects redi
   assert.equal(fetch.mock.calls[0].arguments[1].redirect, 'manual');
 });
 
-test('each scene fits the widest handle, both marks and a single row of five badges', async t => {
+test('each scene fits the widest handle, all role marks and the remaining badges', async t => {
   let banner;
   const { request } = site(t, () => Response.json({ ...PUBLIC, banner, handle: 'WWWWWWWWWWWWWWWW' }));
   const images = new Set();
@@ -332,10 +332,10 @@ test('each scene fits the widest handle, both marks and a single row of five bad
     images.add(crc32(bytes));
     assert.equal(pixel(900, 342), 0x4c3c39);
     const line = Array.from({ length: 900 }, (_, x) => pixel(x, 350));
-    assert.ok(line.includes(0xc850e8) && line.includes(0xffc62e));
+    assert.ok(line.includes(0xcd5340) && line.includes(0xc850e8) && line.includes(0xffc62e));
     assert.ok(line.slice(-40).every(color => color === 0x0b0708));
     const chips = Array.from({ length: 1200 }, (_, x) => pixel(x, 526));
-    assert.equal(chips.filter((color, x) => color === 0x2e2423 && chips[x - 1] !== color).length, 5);
+    assert.equal(chips.filter((color, x) => color === 0x2e2423 && chips[x - 1] !== color).length, 2);
     assert.ok(chips.slice(-56).every(color => color === 0x0b0708));
     assert.equal(pixel(56, 610), 0x0b0708);
   }

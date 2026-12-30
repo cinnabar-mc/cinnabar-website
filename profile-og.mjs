@@ -6,7 +6,6 @@ const THEMES = {
   cinnabar: '#B8281E', amber: '#c07a1f', moss: '#5f8a3a', tide: '#2f7f96', dusk: '#8a4f9e', slate: '#6c7688',
 };
 const ORCHID = [0xf5baff, 0xc850e8, 0x801e9e], GOLD = [0xfff6cf, 0xffc62e, 0xb06f0c];
-const MARKS = { partner: ORCHID, contributor: GOLD };
 export const BADGES = {
   developer: 'Developer', partner: 'Partner', contributor: 'Contributor',
   verified_creator: 'Verified creator', early_adopter: 'Early adopter',
@@ -434,24 +433,36 @@ export async function renderCard(profile, apiOrigin) {
     portrait((x, y, w, h, rgb) => faceBox(x * 14, y * 14, w * 14, h * 14, rgb), profile.handle, tones);
   }
 
-  const marks = badges.filter(key => Object.hasOwn(MARKS, key));
+  const inlineMarks = {
+    developer: [3, ...EMBLEMS.developer],
+    partner: [6, ORCHID, DIAMOND],
+    contributor: [6, GOLD, DIAMOND],
+  };
+  const marks = badges.filter(key => Object.hasOwn(inlineMarks, key));
+  const cardBadges = badges.filter(key => !Object.hasOwn(inlineMarks, key));
   const name = '@' + profile.handle, available = 900 - 56 - 40 - marks.length * 56;
   const face = profile.handle.length <= 10 && layout(font.hero, name) <= available ? font.hero
     : layout(font.compact, name) <= available ? font.compact : font.narrow;
-  const center = badges.length ? 350 : 410;
+  const center = cardBadges.length ? 350 : 410;
   const width = label(face, name, 56, center + Math.round(face.size * .31), INK, GROUND, mix(base, INK, .6));
-  marks.forEach((key, i) => icon(76 + width + i * 56, center - 21, 6, MARKS[key], DIAMOND));
+  const tight = 56 + width + 20 + marks.length * 56 > 860;
+  const gap = tight ? 12 : 20, slot = tight ? 36 : 56;
+  marks.forEach((key, i) => {
+    const [baseScale, ramp, rows] = inlineMarks[key];
+    const scale = tight ? Math.max(2, baseScale - (rows.length === 7 ? 2 : 1)) : baseScale;
+    const px = rows.length * scale;
+    icon(56 + width + gap + i * slot + Math.round((slot - 14 - px) / 2), center - Math.round(px / 2), scale, ramp, rows);
+  });
   label(font.body, metadata(profile), 56, center + 96, QUIET);
 
   let x = 56;
-  for (const key of badges) {
-    const width = 78 + layout(font.body, BADGES[key]);
-    box(x, 526, width, 64, LINE);
-    box(x + 2, 528, width - 4, 60, 0x151011);
-    const partner = key === 'partner';
-    icon(x + 22 + (partner ? 1 : 0), partner ? 548 : 546, partner ? 3 : 2, ...EMBLEMS[key]);
+  for (const key of cardBadges) {
+    const chipWidth = 78 + layout(font.body, BADGES[key]);
+    box(x, 526, chipWidth, 64, LINE);
+    box(x + 2, 528, chipWidth - 4, 60, 0x151011);
+    icon(x + 22, 546, 2, ...EMBLEMS[key]);
     label(font.body, BADGES[key], x + 56, 566, 0xd8ccc3, 0x151011);
-    x += width + 16;
+    x += chipWidth + 16;
   }
   return encode(pixels, colors);
 }
