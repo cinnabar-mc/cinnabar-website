@@ -13,6 +13,7 @@
   };
 
   const identity = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  /** Compose two column-major transforms. */
   function multiply(a, b) {
     const out = new Array(16);
     for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
@@ -21,6 +22,7 @@
     return out;
   }
   const translate = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+  /** Rotate around X, Y or Z in degrees. */
   function rotateAxis(axis, degrees) {
     const t = degrees * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
     if (axis === 0) return [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1];
@@ -103,40 +105,84 @@
    * Draws catalog cosmetics into 2D canvases through one shared WebGL context, so a page of cards stays within the
    * browser's context limit. Each model is posed statically on a dim mannequin and framed on the cosmetics themselves.
    */
-  function createViewer(assetUrl) {
+  function createViewer(base) {
     const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl', { antialias: true, premultipliedAlpha: false, preserveDrawingBuffer: true });
+    let gl;
+    try { gl = canvas.getContext('webgl', { antialias: true, premultipliedAlpha: false }); }
+    catch (_) { return null; }
     if (!gl) return null;
-    const program = gl.createProgram();
-    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
-      const shader = gl.createShader(type); gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
+    const controller = new AbortController(), cache = new Map(), textures = new Set();
+    const program = gl.createProgram(), buffer = gl.createBuffer();
+
+    /** Cancel downloads and release resources, including partially initialized viewers. */
+    function dispose() {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      cache.clear();
+      for (const texture of textures) gl.deleteTexture(texture);
+      textures.clear();
+      gl.deleteBuffer(buffer);
+      gl.useProgram(null);
+      gl.deleteProgram(program);
     }
-    gl.linkProgram(program); gl.useProgram(program);
+    if (!program || !buffer) { dispose(); return null; }
+    canvas.addEventListener('webglcontextlost', dispose, { once: true });
+    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+      const shader = gl.createShader(type);
+      if (!shader) { dispose(); return null; }
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { dispose(); return null; }
+    gl.useProgram(program);
     const loc = { p: gl.getAttribLocation(program, 'p'), t: gl.getAttribLocation(program, 't'), s: gl.getAttribLocation(program, 's'),
       m: gl.getUniformLocation(program, 'm'), tint: gl.getUniformLocation(program, 'tint'), solid: gl.getUniformLocation(program, 'solid') };
-    const cache = new Map();
-    const mannequin = [];
-    triangles({ bones: [{ name: 'body', pivot: [0, 0, 0], cubes: MANNEQUIN.map(c => ({ origin: [-(c.origin[0] + c.size[0]), c.origin[1], c.origin[2]], size: c.size, uv: [0, 0] })) }] }, [0, 0, 0], mannequin);
+    const vertices = [];
+    triangles({ bones: [{ name: 'body', pivot: [0, 0, 0], cubes: MANNEQUIN.map(c => ({ origin: [-(c.origin[0] + c.size[0]), c.origin[1], c.origin[2]], size: c.size, uv: [0, 0] })) }] }, [0, 0, 0], vertices);
+    const mannequin = new Float32Array(vertices);
 
-    /** Loads an item's geometry and texture once. */
-    function load(item) {
-      if (!cache.has(item.id)) cache.set(item.id, (async () => {
-        const [geometry, image] = await Promise.all([fetch(assetUrl(item.assets.geometry.url)).then(r => r.json()), new Promise((resolve, reject) => {
-          const img = new Image(); img.crossOrigin = 'anonymous'; img.onload = () => resolve(img); img.onerror = reject; img.src = assetUrl(item.assets.texture.url);
-        })]);
-        const data = [];
-        for (const g of geometry['minecraft:geometry'] || []) triangles(g, item.offset || [0, 0, 0], data);
+    /** Accept catalog paths and credential-free HTTPS assets only. */
+    function assetUrl(path) {
+      if (typeof path === 'string' && /^\/v1\/cosmetics\/assets\/[a-f0-9]{64}$/.test(path)) return new URL(path, base).href;
+      const url = window.CinnabarContent.externalUrl(path);
+      if (!url) throw new Error('Invalid cosmetic asset URL.');
+      return url;
+    }
+
+    /** Share the decoded model across the stage and showcase. */
+    async function model(item) {
+      const geometryUrl = assetUrl(item.assets.geometry.url), textureUrl = assetUrl(item.assets.texture.url);
+      const options = { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]) };
+      const [geometry, image] = await Promise.all([fetch(geometryUrl, options), fetch(textureUrl, options)]);
+      if (!geometry.ok || !image.ok) throw new Error('Missing cosmetic asset.');
+      const data = [];
+      for (const g of (await geometry.json())['minecraft:geometry'] || []) triangles(g, item.offset || [0, 0, 0], data);
+      if (!data.length) throw new Error('Empty cosmetic geometry.');
+      const bitmap = await createImageBitmap(await image.blob(), { premultiplyAlpha: 'none' });
+      try {
+        controller.signal.throwIfAborted();
         const texture = gl.createTexture();
+        if (!texture) throw new Error('Texture unavailable.');
+        textures.add(texture);
         gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
         return { data: new Float32Array(data), texture };
-      })());
+      } finally { bitmap.close(); }
+    }
+
+    /** Cache in-flight loads so simultaneous cards do not fetch duplicate assets. */
+    function load(item) {
+      if (!cache.has(item.id)) cache.set(item.id, model(item));
       return cache.get(item.id);
     }
 
+    /** Stream one mesh through the shared vertex buffer. */
     function draw(data, matrix, texture, tint) {
-      const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
       gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 24, 0);
@@ -147,7 +193,6 @@
       gl.uniform4f(loc.tint, ...tint, 1);
       if (texture) gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.drawArrays(gl.TRIANGLES, 0, data.length / 6);
-      gl.deleteBuffer(buffer);
     }
 
     /**
@@ -155,7 +200,12 @@
      * the whole mannequin, in a lighter tone, instead of only the items.
      */
     async function render(target, items, yaw, { player = false } = {}) {
+      controller.signal.throwIfAborted();
+      const context = target.getContext('2d');
+      if (!context) throw new Error('Canvas unavailable.');
       const models = await Promise.all(items.map(load));
+      controller.signal.throwIfAborted();
+      if (!target.isConnected) return;
       const width = target.width, height = target.height;
       canvas.width = width; canvas.height = height;
       let min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -172,14 +222,14 @@
       gl.viewport(0, 0, width, height);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
-      draw(new Float32Array(mannequin), matrix, null, player ? [0.46, 0.4, 0.38] : [0.17, 0.14, 0.14]);
+      draw(mannequin, matrix, null, player ? [0.46, 0.4, 0.38] : [0.17, 0.14, 0.14]);
       for (const model of models) draw(model.data, matrix, model.texture, [1, 1, 1]);
-      const context = target.getContext('2d');
+      if (gl.isContextLost()) throw new Error('WebGL context lost.');
       context.clearRect(0, 0, width, height);
       context.drawImage(canvas, 0, 0);
     }
 
-    return { render };
+    return { render, dispose };
   }
 
   /** The yaw items are best seen from: back items from behind, mixed sets from the side, the rest from the front. */

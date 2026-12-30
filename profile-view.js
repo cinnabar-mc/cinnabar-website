@@ -59,7 +59,8 @@
   /** Paint a banner scene into `canvas` in its page theme's colour. A scene this page doesn't know becomes the first one. */
   function paintBanner(canvas, name) {
     canvas.width = WIDTH; canvas.height = HEIGHT;
-    const context = canvas.getContext('2d');
+    let context;
+    try { context = canvas.getContext('2d'); } catch (_) { return; }
     if (!context) return;
     const theme = /^#([0-9a-f]{6})$/i.exec(window.getComputedStyle(canvas).getPropertyValue('--theme').trim())?.[1] || '888888';
     const channels = [0, 2, 4].map(at => parseInt(theme.slice(at, at + 2), 16));
@@ -78,7 +79,7 @@
   function stage(viewer, items, label) {
     const canvas = h('canvas', { class: 'profile-stage-canvas', width: 480, height: 640, tabindex: 0, role: 'img',
       'aria-label': label + '. Use the left and right arrow keys to turn.' });
-    let yaw = 205, from = null, busy = false, stale = false;
+    let yaw = window.CinnabarCosmeticViewer.yawFor(items), from = null, busy = false, stale = false;
     /** Draw the newest angle once the one in progress is done. */
     async function draw() {
       if (busy) { stale = true; return; }
@@ -89,9 +90,9 @@
     }
     canvas.addEventListener('pointerdown', event => { from = event.clientX; canvas.setPointerCapture?.(event.pointerId); });
     canvas.addEventListener('pointermove', event => { if (from !== null) { yaw += (event.clientX - from) * 0.8; from = event.clientX; draw(); } });
-    for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => { from = null; });
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(end, () => { from = null; });
     canvas.addEventListener('keydown', event => {
-      const turn = { ArrowLeft: -15, ArrowRight: 15 }[event.key];
+      const turn = event.key === 'ArrowLeft' ? -15 : event.key === 'ArrowRight' ? 15 : 0;
       if (turn) { event.preventDefault(); yaw += turn; draw(); }
     });
     draw();
@@ -109,10 +110,11 @@
    * appear. `cosmetics` is `{items: Map, viewer}`, where a missing viewer leaves only names.
    */
   function profileView(profile, cosmetics, actions) {
+    /** Resolve only catalog entries that are still available. */
     const known = ids => (Array.isArray(ids) ? ids : []).map(id => cosmetics.items.get(id)).filter(Boolean);
     const worn = known(Object.values(profile.character || {}));
     const shown = known(profile.showcase);
-    const badges = (profile.badges || []).filter(badge => Object.hasOwn(BADGES, badge));
+    const badges = (Array.isArray(profile.badges) ? profile.badges : []).filter(badge => Object.hasOwn(BADGES, badge));
     const since = month(profile.member_since);
     const banner = h('canvas', { class: 'profile-banner', 'aria-hidden': 'true' });
     const page = h('article', { class: 'profile ' + themeClass(profile.color) }, banner,
@@ -121,7 +123,7 @@
           cosmetics.viewer ? stage(cosmetics.viewer, worn, '@' + profile.handle + ' wearing ' + worn.map(item => item.display_name).join(', ')) : null,
           h('p', { class: 'small' }, worn.map(item => item.display_name).join(' · '))) : null,
         h('div', { class: 'profile-about' }, h('h1', {}, h('span', { class: 'profile-at' }, '@'), profile.handle),
-          profile.bio ? h('p', { class: 'profile-bio', dir: 'auto' }, profile.bio) : null,
+          profile.bio || !actions ? h('p', { class: 'profile-bio', dir: 'auto', hidden: !profile.bio }, profile.bio) : null,
           since ? h('p', { class: 'muted' }, 'Cinnabar member since ', h('time', { datetime: profile.member_since }, since)) : null,
           badges.length ? h('ul', { class: 'profile-badges', 'aria-label': 'Badges' }, badges.map(badge =>
             h('li', {}, h('strong', {}, BADGES[badge][0]), h('span', {}, BADGES[badge][1])))) : null,

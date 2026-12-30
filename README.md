@@ -246,7 +246,11 @@ static build knows no handles.
 - Bios and names are only ever added as text nodes.
 - Moderators handle profile reports in the marketplace's staff workspace, under Profile reports.
 
-Deploy the API's profile routes, and its public cross-origin header on cosmetics, before this page.
+The editor uses the API’s public view to show who can see the page. Unpublish hides the saved page and keeps pending edits
+in the form. A staff note stays private. Only the optional player message appears on a hidden profile’s editor.
+
+For a local preview, build with `--marketplace-backend mock` and visit `/@BlockSmith42` or choose a sample account at
+`/profile/`. The preview uses the public cosmetics catalog. Without WebGL, item names replace the 3D view.
 
 ## Mod marketplace
 

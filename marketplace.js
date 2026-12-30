@@ -962,11 +962,13 @@
     if (response.status !== 200) body.append(failure(response.body.error));
     else if (route.tab === 'queue') await reviewQueue(body, response.body, route.id, token);
     else if (route.tab === 'reports') staffReports(body, response.body);
-    else if (route.tab === 'profiles') staffProfiles(body, response.body);
+    else if (route.tab === 'profiles') staffProfiles(body, response, token);
     else if (route.tab === 'people') staffPeople(body, response.body);
     else staffAudit(body, response.body);
-    mount(token, h('section', {}, h('div', { class: 'editor-heading' }, h('div', {}, h('h1', {}, 'Review each release.'),
-      h('p', { class: 'muted' }, 'Download the file and check it on your own device. Every decision is recorded.'))), tabs, body));
+    const heading = route.tab === 'profiles'
+      ? h('div', {}, h('h1', {}, 'Profile reports'), h('p', { class: 'muted' }, 'Review the reported text. Hiding or restoring a profile requires a sign-in within the last ten minutes.'))
+      : h('div', {}, h('h1', {}, 'Review each release.'), h('p', { class: 'muted' }, 'Download the file and check it on your own device. Every decision is recorded.'));
+    mount(token, h('section', {}, h('div', { class: 'editor-heading' }, heading), tabs, body));
   }
 
   /** Compute value-level changes from raw grants, ignoring an API's name-only diff. */
@@ -1065,28 +1067,56 @@
     })));
   }
 
-  /** List reported player profiles with the text they showed when reported. Hiding works at once; only admins restore. */
-  function staffProfiles(body, reports) {
-    if (!reports.length) { body.append(h('p', { class: 'empty' }, 'No profile reports.')); return; }
-    body.append(h('div', { class: 'stack' }, reports.map(report => {
-      const open = report.status !== 'resolved', id = 'profile-note-' + report.id;
-      const note = h('textarea', { id, maxlength: 500 });
+  /** Append one page without replacing unsent notes on preceding reports. */
+  function staffProfiles(body, { body: reports, next }, token) {
+    if (!reports.length && !body.firstChild) body.append(h('p', { class: 'empty' }, 'No profile reports.'));
+    body.className = 'stack';
+    for (const report of reports) {
+      const own = report.account_id === session.account.id;
+      const current = report.current_handle || report.handle;
+      const note = h('textarea', { id: 'profile-note-' + report.id, maxlength: 500 });
+      const player = h('textarea', { id: 'profile-reason-' + report.id, maxlength: 500 });
       const error = h('p', { class: 'error', role: 'alert' });
+      /** Keep failed actions and their notes on the report that issued them. */
       const act = (label, path, change, done, className) => button(label, async () => {
+        for (const action of actions) action.disabled = true;
         const result = await call('POST', path, change());
+        if (token !== generation) return;
+        for (const action of actions) action.disabled = false;
         if (result.status !== 200) { error.textContent = result.body.error; note.focus(); return; }
         render(); announce(done);
       }, className, 'profile:' + label + ':' + report.id);
-      const hide = hidden => act(hidden ? 'Hide profile' : 'Restore profile', '/staff/profiles/hide',
-        () => ({ id: report.account_id, hidden, reason: note.value }), '@' + report.handle + (hidden ? ' was hidden.' : ' can be shown again.'));
-      const actions = [open ? act('Resolve report', '/staff/profiles/reports/' + report.id + '/resolve', () => ({ note: note.value }), 'Report resolved.', 'btn primary') : null,
-        !report.hidden ? hide(true) : M.atLeast(session.account, 'admin') ? hide(false) : null].filter(Boolean);
-      return h('article', { class: 'sidebox' }, h('h2', {}, '@' + report.handle),
-        h('p', { class: 'small muted gap' }, [report.reason, report.reporter_name, report.status, report.hidden ? 'hidden' : null].filter(Boolean).join(' · ')),
+      const actions = [];
+      if (!own && report.status === 'open') actions.push(act('Resolve report', '/staff/profiles/reports/' + report.id + '/resolve',
+        () => ({ note: note.value }), 'Report resolved.', 'btn primary'));
+      if (!own && (!report.hidden || M.atLeast(session.account, 'admin'))) actions.push(act(
+        report.hidden ? 'Restore profile' : 'Hide profile', '/staff/profiles/hide',
+        () => ({ id: report.account_id, hidden: !report.hidden, reason: note.value,
+          ...(!report.hidden && player.value.trim() ? { player_reason: player.value } : {}) }),
+        '@' + current + (report.hidden ? ' can be shown again.' : ' was hidden.')));
+      body.append(h('article', { class: 'sidebox' }, h('h2', {}, '@' + current),
+        current !== report.handle ? h('p', {}, 'Reported as @' + report.handle) : null,
+        h('p', { class: 'small muted gap' }, [report.reason, own ? null : report.reporter_name, report.status, report.hidden ? 'hidden' : null].filter(Boolean).join(' · ')),
         report.bio ? h('p', { class: 'gap' }, 'Bio when reported: ', h('q', {}, report.bio)) : null, report.details ? h('p', { class: 'gap' }, report.details) : null,
-        report.resolution ? h('p', { class: 'small gap' }, report.resolution) : null,
-        actions.length ? h('label', { class: 'field gap', for: id }, 'Note for the audit log. A hidden player sees it.', note) : null, h('div', { class: 'review-actions' }, actions), error);
-    })));
+        !own && report.resolution ? h('p', { class: 'small gap' }, report.resolution) : null,
+        actions.length ? h('label', { class: 'field gap', for: note.id }, 'Private staff note for the audit log', note) : null,
+        !own && !report.hidden ? h('label', { class: 'field', for: player.id }, 'Message to the player if hidden (optional)', player) : null,
+        h('div', { class: 'review-actions' }, actions), error));
+    }
+    if (!next) return;
+    const error = h('p', { role: 'alert', class: 'error' });
+    const more = button('Load more reports', async () => {
+      more.disabled = true;
+      const page = await call('GET', '/staff/profiles/reports?after=' + encodeURIComponent(next));
+      if (token !== generation) return;
+      if (page.status !== 200) { error.textContent = page.body.error; more.disabled = false; return; }
+      more.remove(); error.remove();
+      const last = body.lastElementChild;
+      staffProfiles(body, page, token);
+      const first = last?.nextElementSibling;
+      if (first) { first.tabIndex = -1; first.focus(); }
+    });
+    body.append(more, error);
   }
 
   /** Expose role administration while keeping the API as the authorization boundary. */

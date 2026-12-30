@@ -18,7 +18,7 @@
   <a class="skip-link" href="#app">Skip to profile</a>
   @@SITE_HEADER@@
   <div class="shell">
-    <div class="preview-note" id="preview-note" hidden><p><strong>Design preview</strong> · Sample people and accounts. Nothing is saved to Cinnabar.</p></div>
+    <aside class="preview-note" id="preview-note" hidden><p><strong>Design preview</strong> · Sample people and accounts. Nothing is saved to Cinnabar.</p></aside>
     <main id="app" tabindex="-1"><p class="empty" role="status">Loading profile…</p></main>
     <noscript><p class="notice">Enable JavaScript to see player profiles.</p></noscript>
     <p id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>

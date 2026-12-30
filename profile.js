@@ -11,6 +11,7 @@
   const storage = safeStorage();
   const backend = connect(storage, announce);
   let account = null;
+  let writing = false;
   let cosmetics = { items: new Map(), viewer: null };
 
   /** Announce an outcome through one persistent live region. */
@@ -22,15 +23,26 @@
     catch (_) { return { status: 0, body: { error: 'Cannot reach Cinnabar. Check your connection and retry.' } }; }
   }
 
+  /** Serialize owner changes so an older response cannot undo a privacy choice. */
+  async function write(path, body) {
+    if (writing) return null;
+    writing = true;
+    app.inert = true;
+    try { return await call('POST', '/me/profile' + path, body); }
+    finally { app.inert = false; writing = false; }
+  }
+
   /** Load the public cosmetics catalog and the 3D viewer. Profiles still show without either. */
   async function loadCosmetics() {
     const base = ((window.CINNABAR_DOWNLOADS || {}).marketplace || {}).api_url;
+    if (!base || cosmetics.items.size) return;
     try {
-      const response = await window.fetch(base + '/cosmetics/catalog');
-      const catalog = response.ok ? await response.json() : { items: [] };
-      cosmetics = { items: new Map(catalog.items.map(item => [item.id, item])),
-        viewer: window.CinnabarCosmeticViewer.createViewer(url => new URL(url, base).href) };
-    } catch (_) { /* names and pictures stay out */ }
+      const response = await window.fetch(base + '/cosmetics/catalog', { signal: AbortSignal.timeout(5000), credentials: 'omit' });
+      if (!response.ok) return;
+      const catalog = await response.json();
+      cosmetics.items = new Map(catalog.items.map(item => [item.id, item]));
+      cosmetics.viewer = window.CinnabarCosmeticViewer.createViewer(base);
+    } catch (_) { /* Profiles and saved choices still work without pictures. */ }
   }
 
   /** Read the signed-in account; visitors without one get null. */
@@ -38,6 +50,7 @@
     const result = await call('GET', '/me');
     account = result.status === 200 ? result.body.account : null;
     showDashboardTab(storage, account);
+    return result;
   }
 
   /** Replace the page and paint its banners, which need the page's colours. */
@@ -78,11 +91,16 @@
     reason.focus();
   }
 
+  /** Use the same response for malformed, private, suspended and unknown handles. */
+  function missing() {
+    mount(notice('No public profile here', 'Nobody uses this name, or their profile isn’t public.',
+      h('a', { class: 'btn primary', href: '/' }, 'Cinnabar home')));
+  }
+
   /** Show the public profile of a handle. */
   async function publicPage(handle) {
     const [result] = await Promise.all([call('GET', '/profiles/' + handle), loadAccount(), loadCosmetics()]);
-    if (result.status === 404) return mount(notice('No public profile here', 'Nobody uses this name, or their profile isn’t public.',
-      h('a', { class: 'btn primary', href: '/' }, 'Cinnabar home')));
+    if (result.status === 404) return missing();
     if (result.status !== 200) return mount(notice('This profile could not load', result.body.error, button('Try again', start, 'btn primary')));
     const profile = result.body, place = h('div', { class: 'gap' });
     document.title = '@' + profile.handle + ' · Cinnabar';
@@ -99,16 +117,17 @@
   }
 
   /** The form that claims a username or changes it, which the API allows once a month. */
-  function handleForm(mine) {
-    const input = h('input', { id: 'profile-handle', required: true, minlength: 3, maxlength: 16, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', value: mine.handle || '' });
+  function handleForm(mine, draft) {
+    const input = h('input', { id: 'profile-handle', required: true, minlength: 3, maxlength: 16, pattern: '[A-Za-z0-9_]{3,16}', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', value: mine.handle || '' });
     const error = h('p', { class: 'error', role: 'alert' });
     const locked = mine.handle_change_at && new Date(mine.handle_change_at).toLocaleDateString([], { dateStyle: 'long' });
     input.disabled = !!locked;
     return h('form', { class: 'sidebox', onsubmit: async event => {
       event.preventDefault();
-      const result = await call('POST', '/me/profile/username', { username: input.value.trim() });
+      const result = await write('/username', { username: input.value.trim() });
+      if (!result) return;
       if (result.status !== 200) { error.textContent = result.body.error; input.focus(); return; }
-      announce('Your username is @' + result.body.handle + '.'); editor(result.body);
+      announce('Your username is @' + result.body.handle + '.'); editor(result.body, draft);
     } }, h('label', { class: 'field', for: 'profile-handle' }, 'Username', input,
       h('span', { class: 'hint' }, locked ? 'You can change it again on ' + locked + '.' : mine.handle
         ? 'Changing it also changes your profile’s address. You can do this once every 30 days, and nobody else can take your old name for 30 days.'
@@ -118,44 +137,58 @@
   }
 
   /** The profile editor, drawn from the API's answer to the last read or write. */
-  function editor(mine) {
-    const draft = structuredClone(mine.profile), { options } = mine;
+  function editor(mine, draft = structuredClone(mine.profile)) {
+    const { options } = mine;
     const preview = h('div', { class: 'profile-preview' }), error = h('p', { class: 'error', role: 'alert' });
     const count = h('span', { class: 'hint' });
     const on = section => draft.visible.includes(section);
 
+    /** Editing text should leave the current pose and loaded canvases intact. */
+    function updateBio() {
+      count.textContent = [...draft.bio].length + ' of ' + options.bio_max + ' characters';
+      const text = preview.querySelector('.profile-bio');
+      text.hidden = !draft.bio;
+      text.textContent = draft.bio;
+    }
+
     /** Redraw the preview from what is on the form, with the server's own facts. */
     function refresh() {
-      count.textContent = [...draft.bio].length + ' of ' + options.bio_max + ' characters';
       const live = mine.public || {};
       preview.replaceChildren(profileView({ handle: mine.handle || 'username', bio: draft.bio, banner: draft.banner, color: draft.color,
         ...(on('member_since') ? { member_since: live.member_since } : {}), ...(on('badges') ? { badges: mine.badges } : {}),
-        ...(on('character') ? { character: live.character } : {}), ...(on('showcase') ? { showcase: draft.showcase } : {}) }, cosmetics));
+        ...(on('character') ? { character: live.character } : {}), ...(on('showcase') ? { showcase: draft.showcase.filter(id => mine.wearable.includes(id)) } : {}) }, cosmetics));
+      updateBio();
       if (preview.isConnected) preview.firstChild.paint();
     }
-    /** Send the draft; `published` sets whether the page is public. */
-    async function save(published, message) {
+    /** Take down the saved page independently of unsaved or invalid edits. */
+    async function save(published) {
+      const unpublish = mine.profile.published && !published;
       error.textContent = '';
-      const { bio, banner, color, showcase, visible } = draft;
-      const result = await call('POST', '/me/profile', { published, bio, banner, color, showcase, visible });
+      const { bio, banner, color, showcase, visible } = unpublish ? mine.profile : draft;
+      const result = await write('', { published, bio, banner, color, showcase, visible });
+      if (!result) return;
       if (result.status !== 200) { error.textContent = result.body.error; return; }
-      announce(message); editor(result.body);
+      announce(unpublish ? 'Your profile is private. Unsaved edits are still in the form.'
+        : result.body.public ? 'Your public profile was saved.' : 'Profile saved. It isn’t public.');
+      editor(result.body, unpublish ? draft : undefined);
     }
     /** Add or remove one value, keeping the order choices were made in. */
     const toggle = (list, value, wanted) => wanted ? [...list, value] : list.filter(item => item !== value);
-    const bio = h('input', { id: 'profile-bio', maxlength: options.bio_max * 2, value: draft.bio, oninput: () => { draft.bio = bio.value; refresh(); } });
-    const wearable = mine.wearable.map(id => cosmetics.items.get(id)).filter(Boolean);
-    const boxes = wearable.map(item => h('label', { class: 'row' }, h('input', { type: 'checkbox', value: item.id, checked: draft.showcase.includes(item.id),
-      onchange: event => { draft.showcase = toggle(draft.showcase, item.id, event.target.checked); limit(); refresh(); } }), item.display_name));
+    const bio = h('input', { id: 'profile-bio', maxlength: options.bio_max * 2, value: draft.bio, oninput: () => { draft.bio = bio.value; updateBio(); } });
+    const wearable = [...new Set([...mine.wearable, ...draft.showcase])];
+    const boxes = wearable.map(id => h('label', { class: 'row' }, h('input', { type: 'checkbox', value: id, checked: draft.showcase.includes(id),
+      onchange: event => { draft.showcase = toggle(draft.showcase, id, event.target.checked); limit(); refresh(); } }),
+      cosmetics.items.get(id)?.display_name || id, mine.wearable.includes(id) ? null : ' (unavailable)'));
     /** Stop at the largest showcase the API takes. */
     function limit() {
-      for (const box of boxes.map(label => label.querySelector('input'))) box.disabled = !box.checked && draft.showcase.length >= options.showcase_max;
+      for (const box of boxes.map(label => label.querySelector('input'))) box.disabled = !box.checked && (!mine.wearable.includes(box.value) || draft.showcase.length >= options.showcase_max);
     }
     const published = mine.profile.published;
-    const state = mine.hidden_reason !== null ? h('p', { class: 'notice' }, h('b', {}, 'Staff hid your profile. '), mine.hidden_reason)
-      : mine.public ? h('p', { class: 'notice' }, 'Public at ', h('a', { href: '/@' + mine.handle }, 'cinnabar.gg/@' + mine.handle))
-        : h('p', { class: 'notice' }, 'Your profile is private. Nobody else can see it until you publish it.');
-    const form = h('form', { class: 'sidebox', onsubmit: event => { event.preventDefault(); save(published, 'Profile saved.'); } },
+    const state = mine.hidden_reason != null ? h('p', { class: 'notice' }, h('b', {}, 'Staff hid your profile. '), mine.hidden_reason)
+      : mine.public ? h('p', { class: 'notice' }, 'Public at ', h('a', { href: '/@' + mine.public.handle }, 'cinnabar.gg/@' + mine.public.handle))
+        : published ? h('p', { class: 'notice' }, 'Your profile is not currently visible to other players.')
+          : h('p', { class: 'notice' }, 'Your profile is private. Nobody else can see it until you publish it.');
+    const form = h('form', { class: 'sidebox', onsubmit: event => { event.preventDefault(); save(published); } },
       h('label', { class: 'field', for: 'profile-bio' }, 'Bio', bio, count),
       choices('Banner', 'banner', options.banners, draft.banner, value => h('canvas', { class: 'choice-banner', 'data-banner': value, 'aria-hidden': 'true' }),
         value => { draft.banner = value; refresh(); }),
@@ -167,21 +200,23 @@
           onchange: event => { draft.visible = toggle(draft.visible, section, event.target.checked); refresh(); } }),
         h('span', {}, SECTIONS[section][0], SECTIONS[section][1] ? h('small', { class: 'muted' }, SECTIONS[section][1]) : null)))),
       error, h('div', { class: 'review-actions' },
-        published ? [h('button', { type: 'submit', class: 'btn primary' }, 'Save changes'), button('Unpublish', () => save(false, 'Your profile is private again.'))]
-          : [button('Publish profile', () => save(true, 'Your profile is public.'), 'btn primary'), h('button', { type: 'submit', class: 'btn' }, 'Save without publishing')]));
+        published ? [h('button', { type: 'submit', class: 'btn primary' }, 'Save changes'), button('Unpublish', () => save(false))]
+          : [button('Publish profile', () => save(true), 'btn primary'), h('button', { type: 'submit', class: 'btn' }, 'Save without publishing')]));
     const banners = [...form.querySelectorAll('.choice-banner')];
     /** Show the banner choices in the chosen colour. */
     function repaint() { for (const canvas of banners) { canvas.className = 'choice-banner ' + themeClass(draft.color); paintBanner(canvas, canvas.getAttribute('data-banner')); } }
     const removal = h('div', { class: 'gap' });
+    /** Ask for confirmation before erasing the stored profile. */
     const askDelete = () => removal.replaceChildren(h('p', {}, 'Delete your profile? Its text, showcase and outfit are erased. You keep your username and cosmetics.'),
       h('div', { class: 'review-actions' }, button('Delete profile', async () => {
-        const result = await call('POST', '/me/profile/delete');
+        const result = await write('/delete');
+        if (!result) return;
         if (result.status !== 200) return announce(result.body.error, true);
         announce('Your profile was deleted.'); editor(result.body);
       }, 'btn primary'), button('Keep it', () => removal.replaceChildren())));
     refresh(); limit();
     app.replaceChildren(h('div', { class: 'market-heading dashboard-heading' }, h('div', {}, h('h1', {}, 'Your profile'))), state,
-      h('div', { class: 'profile-editor' }, h('div', { class: 'stack' }, handleForm(mine), form,
+      h('div', { class: 'profile-editor' }, h('div', { class: 'stack' }, handleForm(mine, draft), form,
         mine.saved ? h('div', {}, button('Delete profile…', askDelete), removal) : null), h('section', { 'aria-label': 'Preview' }, preview)));
     preview.firstChild.paint(); repaint();
   }
@@ -189,7 +224,8 @@
   /** The owner's page: sign in, then edit. */
   async function ownPage() {
     document.title = 'Your profile · Cinnabar';
-    await Promise.all([loadAccount(), loadCosmetics()]);
+    const [session] = await Promise.all([loadAccount(), loadCosmetics()]);
+    if (session.status !== 200 && session.status !== 401) return mount(notice('Your account could not load', session.body.error, button('Try again', start, 'btn primary')));
     if (!account) return mount(h('section', { class: 'sidebox dashboard-login' }, h('h1', {}, 'Your profile'),
       h('p', { class: 'gap' }, 'Sign in to make a public page for your Cinnabar character, cosmetics and badges.'), await signInChoices()));
     const mine = await call('GET', '/me/profile');
@@ -201,10 +237,16 @@
   async function start() {
     let path = location.pathname;
     try { path = decodeURIComponent(path); } catch (_) { /* not a handle */ }
-    const handle = /^\/@(\w{1,16})\/?$/.exec(path)?.[1];
-    await (handle ? publicPage(handle) : ownPage());
+    if (path === '/profile/' || path === '/profile') return ownPage();
+    const handle = /^\/@(\w{3,16})\/?$/.exec(path)?.[1];
+    return handle ? publicPage(handle) : missing();
   }
 
+  window.addEventListener('pagehide', () => {
+    cosmetics.viewer?.dispose();
+    cosmetics = { items: new Map(), viewer: null };
+  });
+  window.addEventListener('pageshow', event => { if (event.persisted) start(); });
   document.getElementById('preview-note').hidden = backend.backend !== 'mock';
   if (new URLSearchParams(location.search).get('signin_error')) {
     announce('Sign-in could not finish. Please retry.', true);

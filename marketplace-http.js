@@ -40,6 +40,13 @@
           signal: AbortSignal.timeout(form ? 120000 : 10000),
         });
         const data = response.status === 204 ? null : await response.json().catch(function () { return { error: "The marketplace didn't answer properly." }; });
+        // Profile routes return plain records, not marketplace releases.
+        if (/^\/(?:profiles\/|me\/profile(?:\/|$)|staff\/profiles\/)/.test(path)) {
+          if (response.status === 200 && (!data || data.error)) return { status: 502, body: { error: 'The profile response was invalid. Please retry.' } };
+          const page = method === 'GET' && path.startsWith('/staff/profiles/reports');
+          const next = page && /^<\/v1\/staff\/profiles\/reports\?after=([\w.]+)>; rel="next"$/.exec(response.headers.get('Link'))?.[1];
+          return { status: response.status, body: data, ...(next ? { next } : {}) };
+        }
         const sessionResponse = path === '/me' || path === '/me/username';
         if (sessionResponse && response.status === 200 && identity === identityGeneration) csrf = data && typeof data.csrf === "string" ? data.csrf : '';
         if (path === '/auth/signout' && (response.status === 200 || response.status === 204)) csrf = '';
