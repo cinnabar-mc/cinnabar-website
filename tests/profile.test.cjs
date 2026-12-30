@@ -10,7 +10,7 @@ const root = path.join(__dirname, '..');
 
 const OPTIONS = { banners: ['ridge', 'crystals', 'stars', 'waves'], colors: ['cinnabar', 'amber', 'moss', 'tide', 'dusk', 'slate'],
   sections: ['character', 'showcase', 'badges', 'member_since', 'players_list'], bio_max: 160, showcase_max: 2 };
-const ITEMS = ['fixture:hat', 'fixture:cape', 'fixture:mask'].map(id => ({ id, slot: 'head', display_name: 'Fixture ' + id.slice(8) }));
+const ITEMS = ['fixture:hat', 'fixture:cape', 'fixture:mask'].map(id => ({ id, slot: id === 'fixture:cape' ? 'back' : 'head', display_name: 'Fixture ' + id.slice(8) }));
 const PUBLIC = { id: 'account-1', handle: 'Digger', bio: '<img src=x onerror=alert(1)>', banner: 'stars', color: 'tide', member_since: '2026-08-14',
   badges: ['contributor', 'future_badge'], character: { head: 'fixture:hat' }, showcase: ['fixture:cape', 'fixture:gone'] };
 
@@ -28,14 +28,23 @@ function liveApi(answers = {}, account = null) {
 }
 
 /** Run the built page at `pathname`, over the preview API unless `http` is given. */
-async function page(pathname, http, { catalog = true } = {}) {
+async function page(pathname, http, { catalog = true, paint = false } = {}) {
   const { window, document } = parseHTML(fs.readFileSync(path.join(root, 'dist/profile/index.html'), 'utf8'));
   window.HTMLElement.prototype.focus = () => {};
-  window.HTMLCanvasElement.prototype.getContext = () => null;
+  const painted = new Map(), frames = new Map(), motion = { matches: false };
+  let nextFrame = 0;
+  window.HTMLCanvasElement.prototype.getContext = function () {
+    if (!paint) return null;
+    const pixels = [];
+    painted.set(this, pixels);
+    return { fillRect(...rect) { pixels.push([this.fillStyle, ...rect]); } };
+  };
   Object.defineProperty(window.HTMLSelectElement.prototype, 'value', { configurable: true, get() { return this.querySelector('option').getAttribute('value'); } });
   const memory = new Map(), rendered = [];
   const location = { pathname, search: '', href: 'https://site.test' + pathname };
-  const context = vm.createContext({ document, location, URL, URLSearchParams, Date, structuredClone, AbortSignal, window: { addEventListener() {}, CinnabarMarket: M, CinnabarMarketMock: Mock, document,
+  const context = vm.createContext({ document, location, URL, URLSearchParams, Date, structuredClone, AbortSignal, window: {
+    matchMedia: () => motion, requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
+    cancelAnimationFrame: id => frames.delete(id), addEventListener() {}, CinnabarMarket: M, CinnabarMarketMock: Mock, document,
     CinnabarMarketHttp: { createHttpApi: () => http }, CINNABAR_DOWNLOADS: { marketplace: { backend: http ? 'http' : 'mock', api_url: 'https://api.invalid/v1' } },
     CinnabarMarketplace: null, location, getComputedStyle: () => ({ getPropertyValue: () => '#336699' }), history: { replaceState() {} },
     localStorage: { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) },
@@ -43,7 +52,7 @@ async function page(pathname, http, { catalog = true } = {}) {
     CinnabarCosmeticViewer: { yawFor: () => 0, createViewer: () => ({ render: async (_, items, yaw, options) => { rendered.push([items.map(item => item.id), yaw, !!options?.player]); } }) } } });
   for (const script of ['marketplace-page.js', 'profile-mock.js', 'profile-view.js', 'profile.js']) vm.runInContext(fs.readFileSync(path.join(root, script), 'utf8'), context);
   await settle();
-  const p = { document, rendered, window: context.window, text: () => document.getElementById('app').textContent,
+  const p = { document, rendered, painted, frames, motion, window: context.window, text: () => document.getElementById('app').textContent,
     button: label => [...document.querySelectorAll('button')].find(item => item.textContent.startsWith(label)),
     async click(label) { const found = p.button(label); assert.ok(found, label + ' exists'); found.dispatchEvent(new window.Event('click', { bubbles: true })); await settle(); },
     async submit(form) { form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await settle(); },
@@ -69,6 +78,124 @@ test('a public profile shows its facts as text and skips what this page does not
   assert.deepEqual([...p.document.querySelectorAll('.profile-showcase strong')].map(item => item.textContent), ['Fixture cape']);
   assert.deepEqual(plain(p.rendered.map(([items, , player]) => [items, player])), [[['fixture:hat'], true], [['fixture:cape'], false]]);
   assert.equal(p.document.title, '@Digger · Cinnabar');
+});
+
+test('a painted portrait and both identity marks leave the handle and bio as plain text', async () => {
+  const badges = ['partner', 'contributor', 'developer', 'verified_creator', 'early_adopter'];
+  const p = await page('/@Digger', liveApi({ 'GET /profiles/Digger': ok({ ...PUBLIC, badges }) }), { paint: true });
+  const { document } = p;
+  assert.equal(document.querySelector('h1').textContent, '@Digger');
+  assert.equal(document.querySelector('#app img'), null);
+  const marks = document.querySelectorAll('.profile-name-row .profile-marks svg');
+  assert.equal(marks.length, 2);
+  for (const mark of marks) assert.equal(mark.getAttribute('viewBox'), '0 0 7 7');
+  assert.deepEqual([...document.querySelectorAll('.profile-badges strong')].map(el => el.textContent),
+    ['Partner', 'Contributor', 'Developer', 'Verified creator', 'Early adopter']);
+  assert.match(p.text(), /Official Cinnabar creator partner/);
+  assert.equal(document.querySelectorAll('.profile-badges svg[aria-hidden="true"][shape-rendering="crispEdges"]').length, 5);
+  const face = document.querySelector('canvas.profile-avatar[aria-hidden="true"]');
+  assert.equal(face.getAttribute('width'), '16');
+  assert.equal(face.getAttribute('height'), '16');
+  const pixels = p.painted.get(face);
+  assert.ok(new Set(pixels.map(([color]) => color)).size >= 6);
+  assert.ok(pixels.some(([color]) => color === 'rgb(51,102,153)'), 'uses the profile theme');
+  assert.ok(pixels.every(([, x, y, w, h]) => x >= 0 && y >= 0 && x + w <= 16 && y + h <= 16));
+  const first = pixels.slice();
+  document.querySelector('.profile').paint();
+  assert.deepEqual(p.painted.get(face), first);
+  const other = await page('/@Miner', liveApi({ 'GET /profiles/Miner': ok({ ...PUBLIC, handle: 'Miner', badges: [] }) }), { paint: true });
+  assert.equal(other.document.querySelector('.profile-marks'), null);
+  assert.notDeepEqual(other.painted.get(other.document.querySelector('.profile-avatar')), first);
+});
+
+test('the stage turns, focuses one item and stops spinning on manual input, reduced motion or removal', async () => {
+  const profile = { ...PUBLIC, character: { head: ITEMS[0].id, back: ITEMS[1].id } };
+  const p = await page('/@Digger', liveApi({ 'GET /profiles/Digger': ok(profile) }));
+  const { window, document } = p;
+  const canvas = document.querySelector('.profile-stage-canvas');
+  const spin = p.button('Spin'), yaw = () => p.rendered.at(-1)[1];
+  const frame = async now => {
+    const [id, callback] = p.frames.entries().next().value;
+    p.frames.delete(id);
+    callback(now);
+    await settle();
+  };
+  await p.click('Front');
+  assert.equal(yaw(), 205);
+  await p.click('Back');
+  assert.equal(yaw(), 25);
+  await p.click('Spin');
+  assert.equal(spin.getAttribute('aria-pressed'), 'true');
+  await frame(0); await frame(100);
+  assert.ok(yaw() > 25 && yaw() < 40);
+  window.CinnabarCosmeticViewer.yawFor = items => items.length === 1 && items[0].id === ITEMS[1].id ? 74 : 32;
+  await p.click('Fixture cape');
+  assert.equal(yaw(), 74);
+  assert.equal(p.button('Fixture cape').getAttribute('aria-pressed'), 'true');
+  assert.match(p.button('Fixture cape').textContent, /Back/);
+  assert.equal(spin.getAttribute('aria-pressed'), 'false');
+  assert.equal(p.frames.size, 0);
+  await p.click('Spin'); await p.click('Front');
+  assert.equal(p.frames.size, 0);
+  assert.equal(p.button('Fixture cape').getAttribute('aria-pressed'), 'false');
+  await p.click('Spin');
+  canvas.dispatchEvent(Object.assign(new document.defaultView.Event('keydown'), { key: 'ArrowLeft' }));
+  await settle();
+  assert.equal(yaw(), 190);
+  assert.equal(p.frames.size, 0);
+  await p.click('Spin');
+  for (const [type, clientX] of [['pointerdown', 10], ['pointermove', 35], ['pointerup', 35]]) {
+    canvas.dispatchEvent(Object.assign(new document.defaultView.Event(type), { clientX }));
+  }
+  await settle();
+  assert.equal(yaw(), 210);
+  assert.equal(p.frames.size, 0);
+  await p.click('Spin'); await p.click('Spin');
+  assert.equal(p.frames.size, 0);
+  await p.click('Spin');
+  p.motion.matches = true;
+  await frame(200);
+  assert.equal(p.frames.size, 0);
+  await p.click('Spin');
+  assert.equal(p.frames.size, 0);
+  p.motion.matches = false;
+  await p.click('Spin');
+  canvas.remove();
+  await frame(300);
+  assert.equal(spin.getAttribute('aria-pressed'), 'false');
+  assert.equal(p.frames.size, 0);
+});
+
+test('public and owner links use the saved handle and clipboard failures expose a selectable URL', async () => {
+  const url = 'https://cinnabar.gg/@Digger';
+  const answers = { 'GET /profiles/digger': ok(PUBLIC), 'GET /me/profile': ok({ ...MINE, public: PUBLIC }) };
+  for (const route of ['/@digger', '/profile/']) {
+    const p = await page(route, liveApi(answers, OWNER)), copied = [];
+    const link = p.document.querySelector('.profile-actions a');
+    assert.equal(link.getAttribute('href'), route === '/profile/' ? '/@Digger' : '/profile/');
+    assert.equal(link.textContent, route === '/profile/' ? 'View public profile' : 'Edit your profile');
+    let reset;
+    p.window.setTimeout = callback => { reset = callback; };
+    p.window.clearTimeout = () => {};
+    p.window.navigator = { clipboard: { writeText: async value => copied.push(value) } };
+    await p.click('Copy link');
+    assert.deepEqual(copied, [url]);
+    assert.ok(p.button('Copied'));
+    assert.match(p.document.querySelector('#feedback').textContent, /link copied/i);
+    reset();
+    p.window.navigator = {};
+    await p.click('Copy link');
+    assert.equal(p.document.querySelector('.profile-url').hidden, false);
+    assert.equal(p.document.querySelector('.profile-url').textContent, url);
+    assert.ok(p.document.querySelector('#feedback').textContent.includes(url));
+  }
+  const other = await page('/@digger', liveApi(answers, { ...OWNER, id: 'visitor' }));
+  assert.equal(other.document.querySelector('.profile-actions a').textContent, 'Your profile');
+  assert.equal(other.document.querySelector('.profile-footer button').textContent, 'Report profile');
+});
+
+test('profile styles contain no gradients', () => {
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'profile.css'), 'utf8'), /gradient\(/i);
 });
 
 test('hidden sections and missing cosmetics leave no empty headings', async () => {
@@ -105,6 +232,8 @@ test('the editor publishes only on request and sends exactly the bounded choices
     'POST /me/profile/delete': ok(MINE) }, OWNER);
   const p = await page('/profile/', api);
   assert.match(p.text(), /Your profile is private/);
+  assert.equal(p.button('Copy link'), undefined);
+  assert.equal(p.document.querySelector('legend .profile-count').textContent, '0 of 2');
   assert.equal(p.button('Delete profile'), undefined);
   const banner = p.document.querySelector('.profile-banner');
   const bio = p.document.querySelector('#profile-bio'); bio.value = 'Hello';
@@ -112,6 +241,7 @@ test('the editor publishes only on request and sends exactly the bounded choices
   assert.ok(banner.isConnected, 'typing does not redraw the entire profile');
   await p.set('input[value="waves"]', true); await p.set('input[value="moss"]', true);
   await p.set('input[value="fixture:hat"]', true); await p.set('input[value="fixture:mask"]', true);
+  assert.equal(p.document.querySelector('legend .profile-count').textContent, '2 of 2');
   assert.equal(p.document.querySelector('input[value="fixture:cape"]').disabled, true, 'the showcase is full');
   await p.set('input[value="badges"]', false);
   assert.equal(p.document.querySelector('.profile-preview .profile-bio').textContent, 'Hello');
@@ -269,6 +399,8 @@ test('a missing canvas or failed viewer leaves readable item names and keyboard 
   await settle();
   assert.match(article.textContent, /Fixture hat/);
   assert.match(article.textContent, /Fixture cape/);
+  assert.equal(article.querySelector('.profile-controls').hidden, true);
+  assert.equal(article.querySelector('.profile-wearing-list button'), null);
   assert.ok([...article.querySelectorAll('.profile-stage canvas, .profile-showcase canvas')].every(el => el.hidden));
 });
 

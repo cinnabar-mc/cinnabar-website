@@ -97,16 +97,36 @@
       h('a', { class: 'btn primary', href: '/' }, 'Cinnabar home')));
   }
 
+  /** Leave a selectable address beside the button if clipboard access is denied. */
+  function copyLink(handle) {
+    const url = 'https://cinnabar.gg/@' + handle;
+    const fallback = h('span', { class: 'profile-url', hidden: true }, url);
+    let reset;
+    const copy = button('Copy link', async () => {
+      try { await window.navigator.clipboard.writeText(url); }
+      catch (_) { fallback.hidden = false; announce('Copy this link: ' + url); return; }
+      fallback.hidden = true;
+      copy.textContent = 'Copied';
+      announce('Profile link copied.');
+      window.clearTimeout(reset);
+      reset = window.setTimeout(() => { copy.textContent = 'Copy link'; }, 2000);
+    });
+    return [copy, fallback];
+  }
+
   /** Show the public profile of a handle. */
   async function publicPage(handle) {
     const [result] = await Promise.all([call('GET', '/profiles/' + handle), loadAccount(), loadCosmetics()]);
     if (result.status === 404) return missing();
     if (result.status !== 200) return mount(notice('This profile could not load', result.body.error, button('Try again', start, 'btn primary')));
-    const profile = result.body, place = h('div', { class: 'gap' });
+    const profile = result.body, place = h('div');
+    const owner = account && account.id === profile.id;
     document.title = '@' + profile.handle + ' · Cinnabar';
-    mount(profileView(profile, cosmetics, h('div', { class: 'profile-actions' }, account?.id === profile.id
-      ? h('a', { class: 'btn quiet', href: '/profile/' }, 'Edit your profile')
-      : button('Report profile', () => reportForm(profile.handle, place)), place)));
+    const actions = h('div', { class: 'profile-actions' }, copyLink(profile.handle),
+      account ? h('a', { class: owner ? 'btn primary' : 'btn quiet', href: '/profile/' }, owner ? 'Edit your profile' : 'Your profile') : null);
+    const footer = owner ? null : h('footer', { class: 'profile-footer' },
+      button('Report profile', () => reportForm(profile.handle, place), 'btn report-link'), place);
+    mount(profileView(profile, cosmetics, actions, footer));
   }
 
   /** One group of picture choices that behaves as radio buttons. */
@@ -122,16 +142,17 @@
     const error = h('p', { class: 'error', role: 'alert' });
     const locked = mine.handle_change_at && new Date(mine.handle_change_at).toLocaleDateString([], { dateStyle: 'long' });
     input.disabled = !!locked;
-    return h('form', { class: 'sidebox', onsubmit: async event => {
+    return h('form', { class: 'profile-section', onsubmit: async event => {
       event.preventDefault();
       const result = await write('/username', { username: input.value.trim() });
       if (!result) return;
       if (result.status !== 200) { error.textContent = result.body.error; input.focus(); return; }
       announce('Your username is @' + result.body.handle + '.'); editor(result.body, draft);
-    } }, h('label', { class: 'field', for: 'profile-handle' }, 'Username', input,
+    } }, h('h2', {}, 'Address'), h('label', { class: 'field', for: 'profile-handle' }, 'Username',
+      h('span', { class: 'profile-address' }, h('span', { 'aria-hidden': 'true' }, 'cinnabar.gg/@'), input),
       h('span', { class: 'hint' }, locked ? 'You can change it again on ' + locked + '.' : mine.handle
         ? 'Changing it also changes your profile’s address. You can do this once every 30 days, and nobody else can take your old name for 30 days.'
-        : 'Your profile’s address will be cinnabar.gg/@username. Use 3–16 letters, digits or underscores.')), error,
+        : 'Use 3–16 letters, digits or underscores.')), error,
     mine.handle && !mine.handle_allowed ? h('p', { class: 'warning small' }, 'This username is now reserved. Change it to publish your profile.') : null,
     locked ? null : h('button', { type: 'submit', class: 'btn' }, mine.handle ? 'Change username' : 'Claim username'));
   }
@@ -139,8 +160,8 @@
   /** The profile editor, drawn from the API's answer to the last read or write. */
   function editor(mine, draft = structuredClone(mine.profile)) {
     const { options } = mine;
-    const preview = h('div', { class: 'profile-preview' }), error = h('p', { class: 'error', role: 'alert' });
-    const count = h('span', { class: 'hint' });
+    const preview = h('div'), error = h('p', { class: 'error', role: 'alert' });
+    const count = h('span', { class: 'profile-count' });
     const on = section => draft.visible.includes(section);
 
     /** Editing text should leave the current pose and loaded canvases intact. */
@@ -176,26 +197,38 @@
     const toggle = (list, value, wanted) => wanted ? [...list, value] : list.filter(item => item !== value);
     const bio = h('input', { id: 'profile-bio', maxlength: options.bio_max * 2, value: draft.bio, oninput: () => { draft.bio = bio.value; updateBio(); } });
     const wearable = [...new Set([...mine.wearable, ...draft.showcase])];
+    const selected = h('span', { class: 'profile-count', 'aria-live': 'polite' });
     const boxes = wearable.map(id => h('label', { class: 'row' }, h('input', { type: 'checkbox', value: id, checked: draft.showcase.includes(id),
       onchange: event => { draft.showcase = toggle(draft.showcase, id, event.target.checked); limit(); refresh(); } }),
       cosmetics.items.get(id)?.display_name || id, mine.wearable.includes(id) ? null : ' (unavailable)'));
     /** Stop at the largest showcase the API takes. */
     function limit() {
+      selected.textContent = draft.showcase.length + ' of ' + options.showcase_max;
       for (const box of boxes.map(label => label.querySelector('input'))) box.disabled = !box.checked && (!mine.wearable.includes(box.value) || draft.showcase.length >= options.showcase_max);
     }
     const published = mine.profile.published;
-    const state = mine.hidden_reason != null ? h('p', { class: 'notice' }, h('b', {}, 'Staff hid your profile. '), mine.hidden_reason)
-      : mine.public ? h('p', { class: 'notice' }, 'Public at ', h('a', { href: '/@' + mine.public.handle }, 'cinnabar.gg/@' + mine.public.handle))
-        : published ? h('p', { class: 'notice' }, 'Your profile is not currently visible to other players.')
-          : h('p', { class: 'notice' }, 'Your profile is private. Nobody else can see it until you publish it.');
-    const form = h('form', { class: 'sidebox', onsubmit: event => { event.preventDefault(); save(published); } },
-      h('label', { class: 'field', for: 'profile-bio' }, 'Bio', bio, count),
-      choices('Banner', 'banner', options.banners, draft.banner, value => h('canvas', { class: 'choice-banner', 'data-banner': value, 'aria-hidden': 'true' }),
-        value => { draft.banner = value; refresh(); }),
-      choices('Colour', 'color', options.colors, draft.color, value => h('span', { class: 'swatch ' + themeClass(value), 'aria-hidden': 'true' }),
-        value => { draft.color = value; repaint(); refresh(); }),
-      wearable.length ? h('fieldset', { class: 'choices' }, h('legend', {}, 'Showcase, up to ' + options.showcase_max), h('div', { class: 'choice-list' }, boxes)) : null,
-      h('fieldset', { class: 'choices' }, h('legend', {}, 'What to show'), options.sections.filter(section => SECTIONS[section]).map(section =>
+    const hidden = mine.hidden_reason != null;
+    const live = !hidden && mine.public;
+    const status = h('span', { class: 'tag ' + (hidden ? 'warning' : live ? 'good' : 'muted') },
+      hidden ? 'Hidden by staff' : live ? 'Public' : 'Private');
+    const state = hidden ? h('p', { class: 'notice' }, h('b', {}, 'Staff hid your profile. '), mine.hidden_reason)
+      : live ? h('p', { class: 'muted small' }, 'Public at cinnabar.gg/@' + live.handle)
+        : h('p', { class: 'muted' }, published ? 'Your profile is not currently visible to other players.'
+          : 'Your profile is private. Nobody else can see it until you publish it.');
+    const heading = h('header', { class: 'profile-editor-header' },
+      h('div', {}, h('div', { class: 'profile-name-row' }, h('h1', {}, 'Your profile'), status), state),
+      live ? h('div', { class: 'profile-actions' }, h('a', { class: 'btn primary', href: '/@' + live.handle }, 'View public profile'),
+        copyLink(live.handle)) : null);
+    const form = h('form', { onsubmit: event => { event.preventDefault(); save(published); } },
+      h('section', { class: 'profile-section' }, h('h2', {}, 'Appearance'),
+        h('label', { class: 'field', for: 'profile-bio' }, h('span', { class: 'row between' }, 'Bio', count), bio),
+        choices('Banner', 'banner', options.banners, draft.banner, value => h('canvas', { class: 'choice-banner', 'data-banner': value, 'aria-hidden': 'true' }),
+          value => { draft.banner = value; refresh(); }),
+        choices('Colour', 'color', options.colors, draft.color, value => h('span', { class: 'swatch ' + themeClass(value), 'aria-hidden': 'true' }),
+          value => { draft.color = value; repaint(); refresh(); })),
+      h('fieldset', { class: 'profile-section' }, h('legend', {}, 'Showcase', selected),
+        wearable.length ? h('div', { class: 'choice-list' }, boxes) : h('p', { class: 'muted' }, 'You have no cosmetics to showcase yet.')),
+      h('fieldset', { class: 'profile-section' }, h('legend', {}, 'Visibility'), options.sections.filter(section => SECTIONS[section]).map(section =>
         h('label', { class: 'row' }, h('input', { type: 'checkbox', value: section, checked: on(section),
           onchange: event => { draft.visible = toggle(draft.visible, section, event.target.checked); refresh(); } }),
         h('span', {}, SECTIONS[section][0], SECTIONS[section][1] ? h('small', { class: 'muted' }, SECTIONS[section][1]) : null)))),
@@ -215,9 +248,10 @@
         announce('Your profile was deleted.'); editor(result.body);
       }, 'btn primary'), button('Keep it', () => removal.replaceChildren())));
     refresh(); limit();
-    app.replaceChildren(h('div', { class: 'market-heading dashboard-heading' }, h('div', {}, h('h1', {}, 'Your profile'))), state,
-      h('div', { class: 'profile-editor' }, h('div', { class: 'stack' }, handleForm(mine, draft), form,
-        mine.saved ? h('div', {}, button('Delete profile…', askDelete), removal) : null), h('section', { 'aria-label': 'Preview' }, preview)));
+    app.replaceChildren(heading, h('div', { class: 'profile-editor' },
+      h('div', { class: 'profile-fields' }, handleForm(mine, draft), form,
+        mine.saved ? h('div', { class: 'profile-footer' }, button('Delete profile…', askDelete, 'btn report-link'), removal) : null),
+      h('section', { class: 'profile-preview', 'aria-label': 'Preview' }, h('h2', {}, 'Live preview'), preview)));
     preview.firstChild.paint(); repaint();
   }
 
