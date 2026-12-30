@@ -226,6 +226,17 @@ ul#mdbook-searchresults span.teaser em { color: var(--ink); font-weight: 500; }
 @media (max-width: 1079px) {
     .site-header .socials a.marketplace-link { display: none; }
 }
+/* The book's own controls start right after the mark, so the mark keeps its natural width here. */
+@media (max-width: 660px) {
+    .site-header .brand-home { min-width: 0; }
+}
+/* The benchmarks link needs more room beside the search field than the marketplace link does. */
+@media (max-width: 1199px) {
+    .site-header .socials a.benchmarks-link { display: none; }
+}
+@media (max-width: 1360px) {
+    .site-header:has(.dashboard-link:not([hidden])) .socials a.benchmarks-link { display: none; }
+}
 /* The staff-only Dashboard tab needs that room sooner, and the GitHub icon's while the search field is wide. */
 @media (max-width: 1190px) {
     .site-header:has(.dashboard-link:not([hidden])) .socials a.marketplace-link { display: none; }

@@ -20,6 +20,10 @@ node --test tests/*.test.cjs
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
+Two JavaScript test files check layout in Chrome: the gallery, and `tests/benchmarks-browser.test.cjs`, which runs
+axe and measures targets, overflow, layout shift, focus and the first phone screen in every state of `/benchmarks/`.
+They use `google-chrome` or the browser named by `CHROME_BIN`, and are skipped without one.
+
 `dist/` contains generated files. `source.json` pins a full client commit and
 names the release manifest, API contract, branding and modding book used by the renderer.
 `source.py fetch` materializes only those files and directories in the ignored `.source/` checkout.
@@ -127,9 +131,9 @@ page, the mod and the book), also with status 404. No route falls back to the la
 HUD Layout, profiles and import steps. The download button uses the shared API origin
 and the anonymous `/v1/mod/download` endpoint. The home page, mod page and book
 share the same navigation, with the current destination marked on each page. Every
-page also links to the marketplace; the book hides that link below 1080 px, where it
-would run into the sidebar and search controls. Below 760 px the header uses short labels
-("Market", "Mod"), and below 560 px it drops the wordmark.
+page also links to the marketplace and the benchmarks; the book hides those links below 1080 px and
+1200 px, where they would run into the sidebar and search controls. Below 880 px the header uses short labels
+("Market", "Bench", "Mod"), below 660 px it drops the wordmark, below 560 px the GitHub icon and below 390 px the Discord icon.
 
 `assets/mod/` holds three in-game screenshots of the released mod in a
 local world, taken at 1920×1080 and saved as WebP: the Mods menu (`mods.webp`), Keystrokes settings
@@ -150,6 +154,52 @@ JetBrains Mono, all OFL) live in `assets/fonts/` beside their licenses and publi
 The pixel scenes on the home and mod pages are drawn at runtime by `arcade-scene.js`; no
 raster ships for them. `arcade-ui.js` runs the score line and effects switch, and
 `arcade-chart.js` redraws the player chart on a pixel grid from `history.js`'s output.
+
+## Benchmarks
+
+`/benchmarks/` compares Cinnabar, Retail Bedrock and Perlin on one PC, using runs from
+[client-benchmarks](https://github.com/cinnabar-mc/client-benchmarks). `benchmarks.js` renders the results both at build
+time (`build-benchmarks.mjs`) and in the browser, so the page is complete before any script or request runs.
+
+Until a live run exists the page shows `assets/benchmarks/windows-rx570.synthetic.json`, labelled as sample data. Its
+numbers are fictional and must never be presented as measured. It is the unmodified output of these commands at the
+commit named by `SAMPLE_COMMIT` in `benchmarks.js`:
+
+```sh
+client-benchmarks demo --out demo.cbench.zip
+client-benchmarks reduce demo.cbench.zip
+```
+
+`build-benchmarks.mjs` arranges that output like the API's index, so the page reads one format.
+
+The page requests [`GET /v1/benchmarks`](https://github.com/cinnabar-mc/cinnabar-api/blob/main/docs/benchmarks.md) from the
+shared API origin once per visit and again on Refresh, with a five-second timeout. The browser revalidates its copy, so an
+unchanged index costs a 304.
+
+- `rigs[].series[]` is one scene, profile and set of clients. `latest` fills the headline, scene table, chunk-flight table
+  and test setup; `history` fills the charts once it has two runs. Scenes on one PC can come from different runs.
+- `runs[]` lists recent publications with their status, commit, driver and SHA-256, and links to
+  `GET /v1/benchmarks/runs/:runId`. Withheld and failed runs carry no speeds in the index, so a scene that has only those
+  keeps a row with its status and a link to the run's file.
+- `updatedAt` is the "Updated" time. An index with no runs or rigs reads "No live runs yet" and keeps the sample. Any failed
+  request says so beside the results and offers a retry.
+- A new answer is read and rendered in full before it replaces anything, so a bad one leaves the last results and their time
+  in place. An entry with a missing, unknown or impossible value is counted as unreadable instead of shown, and an index that
+  has results but no `updatedAt` is refused, because the page could not say how fresh they are.
+- History is sorted by capture time and then run ID, the reverse of the API's order, so its last point is always `latest`.
+- The headline's flight comes from the chosen render distance. It has the scene's exact clients if it can, and says so when it does not.
+- `best` in `benchmarks.js` picks the highlighted value of every column, for any client. Values that read the same tie. Average FPS
+  follows the published verdicts, so two clients the API calls a tie are both highlighted. Join scenes and simplified terrain have no best.
+- Test setup links the chosen result's own file and SHA-256, which outlast the 100 recent runs.
+- The Radeon RX 570 and Mac mini stay listed until somebody measures them, under keys such as `placeholder:macos` that no
+  published rig ID can match.
+- The index leaves out what the API fixes for every verified run: field of view, MSAA, VSync, frame cap, and the Minecraft
+  and server versions. `PROFILES`, `SUITE` and `renderSetup` in `benchmarks.js` hold those. Update them, and `SCENES`, with the suite.
+- The chosen PC, resolution, render distance and scene are kept in the address. A link to a PC the sample does not have shows
+  nothing but "Checking for live results…" until the API answers.
+
+`tests/fixtures/benchmarks-index.synthetic.json` is the index that the API's own validator and store produced from ten
+fictional runs at cinnabar-api `e13f6b2`. Its numbers are only for tests.
 
 ## Player presence
 

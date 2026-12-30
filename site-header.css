@@ -15,6 +15,8 @@
   --raise-2: #211919;
   --line: #2e2423;
   --line-strong: #4c3c39;
+  /* The edge of a filter or field: at least 3:1 against every surface it sits on. */
+  --line-control: #7d6c65;
   --ink: #f6eee7;
   --soft: #d8ccc3;
   --quiet: #ab9d93;
@@ -37,6 +39,19 @@
   --scanline: #00000052;
   --gutter: clamp(16px, 4vw, 64px);
   --page: 1360px;
+  /* The spacing scale, and the tap target for pages that people mostly read on a phone. */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-64: 64px;
+  --space-96: 96px;
+  --target: 48px;
   --site-header-height: 64px;
   /* Two whole 2px steps cut from each corner of a pixel box, and the single step inside its 2px edge. */
   --step-2: polygon(0 4px, 2px 4px, 2px 2px, 4px 2px, 4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px));
@@ -45,6 +60,7 @@
   --box: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23151011' d='M4 2h4v8H4zM2 4h8v4H2z'/%3E%3Cpath fill='%234c3c39' d='M4 0h4v2H4zM4 10h4v2H4zM0 4h2v4H0zM10 4h2v4h-2zM2 2h2v2H2zM8 2h2v2H8zM2 8h2v2H2zM8 8h2v2H8z'/%3E%3C/svg%3E");
   --box-hover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23211919' d='M4 2h4v8H4zM2 4h8v4H2z'/%3E%3Cpath fill='%23ab9d93' d='M4 0h4v2H4zM4 10h4v2H4zM0 4h2v4H0zM10 4h2v4h-2zM2 2h2v2H2zM8 2h2v2H8zM2 8h2v2H2zM8 8h2v2H8z'/%3E%3C/svg%3E");
   --box-quiet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%230b0708' d='M4 2h4v8H4zM2 4h8v4H2z'/%3E%3Cpath fill='%232e2423' d='M4 0h4v2H4zM4 10h4v2H4zM0 4h2v4H0zM10 4h2v4h-2zM2 2h2v2H2zM8 2h2v2H8zM2 8h2v2H2zM8 8h2v2H8z'/%3E%3C/svg%3E");
+  --box-control: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath fill='%23151011' d='M4 2h4v8H4zM2 4h8v4H2z'/%3E%3Cpath fill='%237d6c65' d='M4 0h4v2H4zM4 10h4v2H4zM0 4h2v4H0zM10 4h2v4h-2zM2 2h2v2H2zM8 2h2v2H8zM2 8h2v2H2zM8 8h2v2H8z'/%3E%3C/svg%3E");
   /* The cabinet frame: a stepped outer edge, a dark channel, an inner edge and a rivet at each inner corner. Slice 10. */
   --frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'%3E%3Cpath fill='%230b0708' d='M4 2h16v20H4zM2 4h20v16H2z'/%3E%3Cpath fill='%23151011' d='M8 8h8v8H8z'/%3E%3Cpath fill='%234c3c39' d='M4 0h16v2H4zM4 22h16v2H4zM0 4h2v16H0zM22 4h2v16h-2zM2 2h2v2H2zM20 2h2v2h-2zM2 20h2v2H2zM20 20h2v2h-2z'/%3E%3Cpath fill='%233a2d2b' d='M6 6h12v2H6zM6 16h12v2H6zM6 8h2v8H6zM16 8h2v8h-2z'/%3E%3Cpath fill='%23ab9d93' d='M6 6h2v2H6zM16 6h2v2h-2zM6 16h2v2H6zM16 16h2v2h-2z'/%3E%3C/svg%3E");
   /* The select-screen frame: an ink edge around a raised face. */
@@ -57,19 +73,19 @@ html { scrollbar-color: var(--line-strong) var(--ground); scroll-padding-top: ca
 input, textarea { caret-color: var(--red-line); }
 
 /* The first Tab stop on every page jumps past the header. It stays off screen until it takes focus. */
-.skip-to-content { position: fixed; left: 16px; top: 10px; z-index: 300; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 4px solid; border-image: var(--box-ink) 4 fill / 4px stretch; color: var(--ground); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; transform: translateY(-80px); }
+.skip-to-content { position: fixed; left: 16px; top: 10px; z-index: 300; display: inline-flex; align-items: center; min-height: var(--target); padding: 0 16px; border: 4px solid; border-image: var(--box-ink) 4 fill / 4px stretch; color: var(--ground); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; transform: translateY(-80px); }
 .skip-to-content:focus { transform: none; outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Header: the cabinet's marquee strip. The brand and nav are pixel caps; the current page carries the menu cursor. */
 .site-header { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 16px; height: var(--site-header-height); padding-inline: var(--gutter); border-bottom: 2px solid transparent; }
 .site-header a { box-sizing: border-box; transition: color .12s steps(2, end), background-color .12s steps(2, end); }
-.site-header .brand-home { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding-right: 4px; color: var(--ink); font: 700 16px/1 var(--pixel); letter-spacing: 0; text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; }
+.site-header .brand-home { display: inline-flex; align-items: center; gap: 10px; min-height: var(--target); padding-right: 4px; color: var(--ink); font: 700 16px/1 var(--pixel); letter-spacing: 0; text-transform: uppercase; text-decoration: none; -webkit-font-smoothing: none; }
 .site-header .brand-home img { width: 28px; height: 28px; }
 .site-header .socials { display: flex; align-items: center; gap: 4px; margin-right: -12px; }
-.site-header .socials a { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 12px; color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; white-space: nowrap; -webkit-font-smoothing: none; }
+.site-header .socials a { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target); padding: 0 12px; color: var(--soft); font: 400 16px/1 var(--pixel); text-transform: uppercase; text-decoration: none; white-space: nowrap; -webkit-font-smoothing: none; }
 .site-header .socials a[hidden] { display: none; }
 .site-header .socials svg { width: 20px; height: 20px; fill: currentColor; }
-.site-header .socials .github, .site-header .socials .discord { width: 44px; padding: 0; }
+.site-header .socials .github, .site-header .socials .discord { width: var(--target); padding: 0; }
 .site-header .github span, .site-header .discord span { display: none; }
 .site-header .socials a:hover { background: var(--hover-wash); color: var(--ink); }
 .site-header .socials a:active { background: var(--press-wash); }
@@ -128,23 +144,30 @@ input, textarea { caret-color: var(--red-line); }
 .channel-option[aria-checked="true"]::before { background: var(--red-line); box-shadow: inset 0 0 0 2px var(--red-line), inset 0 0 0 4px var(--raise); }
 .channel-option .hint { display: block; margin-top: 8px; color: var(--soft); font: 400 14px/1.4 var(--sans); text-transform: none; }
 
-/* Five nav links need their short labels below 760px, and the wordmark gives way below 560px, so the row never
-   overflows the screen. */
-@media (max-width: 760px) {
+/* Six nav links need their short labels below 880px, the wordmark gives way below 660px and the GitHub icon below
+   560px, so the row never overflows the screen. */
+@media (max-width: 880px) {
   .site-header .nav-long { display: none; }
   .site-header .nav-short { display: inline; }
 }
-@media (max-width: 560px) {
+@media (max-width: 660px) {
+  .site-header .brand-home { min-width: var(--target); padding-right: 0; }
   .site-header .brand-home span { display: none; }
 }
+@media (max-width: 560px) {
+  .site-header .socials .github { display: none; }
+}
 
-/* With the staff-only Dashboard tab showing, the wordmark and the GitHub icon give way sooner. */
-@media (max-width: 860px) {
+/* With the staff-only Dashboard tab showing, the wordmark, the GitHub icon and then Benchmarks give way sooner. */
+@media (max-width: 1020px) {
   .site-header:has(.dashboard-link:not([hidden])) :is(.brand-home span, .github) { display: none; }
+}
+@media (max-width: 560px) {
+  .site-header:has(.dashboard-link:not([hidden])) .socials .benchmarks-link { display: none; }
 }
 
 @media (max-width: 480px) {
-  .site-header { gap: 4px; padding-inline: 12px; }
+  .site-header { gap: 0; padding-inline: var(--space-12); }
   .site-header .brand-home span { display: none; }
   .site-header .socials { gap: 0; margin-right: 0; }
   .site-header .socials { min-width: 0; }
@@ -152,12 +175,20 @@ input, textarea { caret-color: var(--red-line); }
   #channel-toggle { min-width: 52px; padding-inline: 0; }
   #channel-toggle .mode { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   #download { white-space: nowrap; padding-inline: 12px; gap: 10px; }
-  /* Pixel caps stay at 16px on a phone; long labels drop to their short form so every link keeps a 44px target. */
-  .site-header .socials a { padding: 0 6px; }
+  /* Pixel caps stay at 16px on a phone; long labels drop to their short form so every link keeps a 48px target. */
+  .site-header .socials a { padding: 0 var(--space-4); }
   .site-header .nav-long { display: none; }
   .site-header .nav-short { display: inline; }
-  .site-header .socials a[aria-current="page"] { padding-left: 18px; }
+  .site-header .socials a[aria-current="page"] { padding-left: var(--space-16); }
   .site-header .socials a[aria-current="page"]::before { left: 6px; }
+}
+
+/* Below 390px five links fill the row, so the Discord icon gives way too. */
+@media (max-width: 389px) {
+  .site-header .socials .discord { display: none; }
+}
+@media (max-width: 340px) {
+  .site-header .socials a { padding: 0 var(--space-2); }
 }
 
 /* At 380px and below the start key tightens, and its label may wrap instead of pushing the keys past the screen edge.

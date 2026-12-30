@@ -27,6 +27,7 @@ Static pages served from a Cloudflare static-assets Worker. Live aggregates come
 - Home carries only its existing content: the logo, tagline, edition line, platform-aware download with a Beta/Nightly channel choice, install dialogs (Linux command, macOS architecture and first-open guidance, all-platform list), download total, server-risk warning, online and unique counts, and the player history chart with its 24h/7d/30d ranges. The owner confirmed this redesign adds no new product claims to the home page.
 - `/mod/` carries its existing content: the anonymous WASM download, 39-module catalog, settings and HUD Layout, profiles, waypoints, autosave, three-step install, Discord help. It also carries the home page's server-risk warning, word for word, beside its download.
 - `/mods/` is the community mod marketplace: browsing, project pages, per-account libraries the client downloads from, a creator editor, and staff review, report, role and audit screens. The default build targets the separate Cinnabar API; an explicit mock build is a clearly labelled preview with sample data. Runtime grants, compatibility and installation stay client responsibilities, and the site never invents a review pass.
+- `/benchmarks/` compares Cinnabar, Retail Bedrock and Perlin on one PC from runs in the public API. Until one exists it shows a fictional sample, labelled as made up. It never hides a withheld or failed result, and a fact that was not recorded says so.
 - `/docs/modding/` is a generated book. Chapter text is upstream; the site owns its theme and shared header.
 - Release filenames, API origin, branding and the book come from the client repository through `source.json`. There is no build step beyond `render.py`, and no framework.
 
@@ -42,7 +43,7 @@ Static pages served from a Cloudflare static-assets Worker. Live aggregates come
 - Live API aggregates (real, never to be simulated on the production page).
 - `assets/mod/*.webp`: three captures of the released mod.
 - `assets/gameplay/`: gameplay captures from the client README, approved for site use by the owner.
-- No benchmarks, testimonials, press or pricing exist on the site. Do not invent them. Performance claims are not on the home page.
+- No measured benchmarks, testimonials, press or pricing exist on the site. Do not invent them. The numbers on `/benchmarks/` are a fictional sample until the API returns a run, so never quote them. Performance claims are not on the home page.
 
 ## Product Principles
 
