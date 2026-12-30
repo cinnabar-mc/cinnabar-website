@@ -35,13 +35,16 @@
   /** Load the public cosmetics catalog and the 3D viewer. Profiles still show without either. */
   async function loadCosmetics() {
     const base = ((window.CINNABAR_DOWNLOADS || {}).marketplace || {}).api_url;
-    if (!base || cosmetics.items.size) return;
+    if (cosmetics.items.size) return;
+    const viewer = window.CinnabarCosmeticViewer;
+    cosmetics.loadSkin ||= viewer?.createSkinLoader(base);
+    cosmetics.viewer ||= viewer?.createViewer(base);
+    if (!base) return;
     try {
       const response = await window.fetch(base + '/cosmetics/catalog', { signal: AbortSignal.timeout(5000), credentials: 'omit' });
       if (!response.ok) return;
       const catalog = await response.json();
       cosmetics.items = new Map(catalog.items.map(item => [item.id, item]));
-      cosmetics.viewer = window.CinnabarCosmeticViewer.createViewer(base);
     } catch (_) { /* Profiles and saved choices still work without pictures. */ }
   }
 
@@ -157,6 +160,39 @@
     locked ? null : h('button', { type: 'submit', class: 'btn' }, mine.handle ? 'Change username' : 'Claim username'));
   }
 
+  /** Change the saved skin separately from the profile draft. */
+  function skinFields(skin, draft) {
+    const error = h('p', { class: 'error', role: 'alert' });
+    const slim = h('input', { type: 'checkbox', id: 'profile-slim', checked: skin?.slim });
+    const file = h('input', { type: 'file', id: 'profile-skin', accept: 'image/png', 'aria-describedby': 'skin-hint' });
+    /** Preserve unsaved text, choices and visibility after either mutation. */
+    async function change(upload) {
+      const result = await write(upload ? '/skin' : '/skin/delete', upload || {});
+      if (!result) return;
+      if (result.status !== 200) { error.textContent = result.body.error; return; }
+      announce(upload ? 'Skin uploaded.' : 'Skin removed.');
+      editor(result.body, draft);
+    }
+    file.addEventListener('change', async () => {
+      const png = file.files[0];
+      if (!png) return;
+      file.value = '';
+      error.textContent = '';
+      file.disabled = true;
+      let bytes;
+      try { bytes = await window.CinnabarCosmeticViewer.readSkin(png); }
+      catch (reason) { error.textContent = reason.message; return; }
+      finally { file.disabled = false; }
+      if (file.isConnected) await change({ bytes, slim: !!slim.checked });
+    });
+    return h('fieldset', { class: 'choices profile-skin' }, h('legend', {}, 'Skin'),
+      skin ? h('div', { class: 'row between' }, h('span', { class: 'small muted' }, skin.source === 'client' ? 'Synced from Cinnabar' : 'Uploaded on website'),
+        button('Remove skin', () => change(null))) : null,
+      h('label', { class: 'row' }, slim, 'Slim arms (Alex)'),
+      h('label', { class: 'field', for: 'profile-skin' }, 'Upload skin PNG', file,
+        h('span', { class: 'hint', id: 'skin-hint' }, '64×64, 64×32 or 128×128 PNG, up to 64 KiB. Also syncs automatically from Cinnabar when Xbox is linked.')), error);
+  }
+
   /** The profile editor, drawn from the API's answer to the last read or write. */
   function editor(mine, draft = structuredClone(mine.profile)) {
     const { options } = mine;
@@ -177,7 +213,7 @@
       const live = mine.public || {};
       preview.replaceChildren(profileView({ handle: mine.handle || 'username', bio: draft.bio, banner: draft.banner, color: draft.color,
         ...(on('member_since') ? { member_since: live.member_since } : {}), ...(on('badges') ? { badges: mine.badges } : {}),
-        ...(on('character') ? { character: live.character } : {}), ...(on('showcase') ? { showcase: draft.showcase.filter(id => mine.wearable.includes(id)) } : {}) }, cosmetics));
+        ...(on('character') ? { character: live.character, skin: mine.skin } : {}), ...(on('showcase') ? { showcase: draft.showcase.filter(id => mine.wearable.includes(id)) } : {}) }, cosmetics));
       updateBio();
       if (preview.isConnected) preview.firstChild.paint();
     }
@@ -225,7 +261,8 @@
         choices('Banner', 'banner', options.banners, draft.banner, value => h('canvas', { class: 'choice-banner', 'data-banner': value, 'aria-hidden': 'true' }),
           value => { draft.banner = value; refresh(); }),
         choices('Colour', 'color', options.colors, draft.color, value => h('span', { class: 'swatch ' + themeClass(value), 'aria-hidden': 'true' }),
-          value => { draft.color = value; repaint(); refresh(); })),
+          value => { draft.color = value; repaint(); refresh(); }),
+        skinFields(mine.skin, draft)),
       h('fieldset', { class: 'profile-section' }, h('legend', {}, 'Showcase', selected),
         wearable.length ? h('div', { class: 'choice-list' }, boxes) : h('p', { class: 'muted' }, 'You have no cosmetics to showcase yet.')),
       h('fieldset', { class: 'profile-section' }, h('legend', {}, 'Visibility'), options.sections.filter(section => SECTIONS[section]).map(section =>

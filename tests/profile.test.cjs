@@ -6,6 +6,8 @@ const test = require('node:test');
 const { parseHTML } = require('linkedom');
 const M = require('../marketplace-core.js');
 const Mock = require('../marketplace-mock.js');
+const { createHttpApi } = require('../marketplace-http.js');
+const sharp = require('sharp');
 const root = path.join(__dirname, '..');
 
 const OPTIONS = { banners: ['ridge', 'crystals', 'stars', 'waves'], colors: ['cinnabar', 'amber', 'moss', 'tide', 'dusk', 'slate'],
@@ -28,34 +30,49 @@ function liveApi(answers = {}, account = null) {
 }
 
 /** Run the built page at `pathname`, over the preview API unless `http` is given. */
-async function page(pathname, http, { catalog = true, paint = false } = {}) {
+async function page(pathname, http, { catalog = true, paint = false, loadSkin } = {}) {
   const { window, document } = parseHTML(fs.readFileSync(path.join(root, 'dist/profile/index.html'), 'utf8'));
   window.HTMLElement.prototype.focus = () => {};
-  const painted = new Map(), frames = new Map(), motion = { matches: false };
+  const painted = new Map(), crops = [], frames = new Map(), motion = { matches: false };
   let nextFrame = 0;
   window.HTMLCanvasElement.prototype.getContext = function () {
     if (!paint) return null;
     const pixels = [];
     painted.set(this, pixels);
-    return { fillRect(...rect) { pixels.push([this.fillStyle, ...rect]); } };
+    return { fillRect(...rect) { pixels.push([this.fillStyle, ...rect]); },
+      drawImage(_, ...args) { crops.push([this.imageSmoothingEnabled, ...args]); } };
   };
   Object.defineProperty(window.HTMLSelectElement.prototype, 'value', { configurable: true, get() { return this.querySelector('option').getAttribute('value'); } });
   const memory = new Map(), rendered = [];
   const location = { pathname, search: '', href: 'https://site.test' + pathname };
-  const context = vm.createContext({ document, location, URL, URLSearchParams, Date, structuredClone, AbortSignal, window: {
+  const context = vm.createContext({ document, location, URL, URLSearchParams, Date, structuredClone, AbortSignal, Uint8Array, Blob,
+    createImageBitmap: async () => ({ width: 64, height: 64, close() {} }), window: {
     matchMedia: () => motion, requestAnimationFrame(callback) { frames.set(++nextFrame, callback); return nextFrame; },
     cancelAnimationFrame: id => frames.delete(id), addEventListener() {}, CinnabarMarket: M, CinnabarMarketMock: Mock, document,
     CinnabarMarketHttp: { createHttpApi: () => http }, CINNABAR_DOWNLOADS: { marketplace: { backend: http ? 'http' : 'mock', api_url: 'https://api.invalid/v1' } },
     CinnabarMarketplace: null, location, getComputedStyle: () => ({ getPropertyValue: () => '#336699' }), history: { replaceState() {} },
     localStorage: { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, value), removeItem: key => memory.delete(key) },
     fetch: async url => { assert.equal(url, 'https://api.invalid/v1/cosmetics/catalog'); if (!catalog) throw new Error('offline'); return { ok: true, json: async () => ({ items: ITEMS }) }; },
-    CinnabarCosmeticViewer: { yawFor: () => 0, createViewer: () => ({ render: async (_, items, yaw, options) => { rendered.push([items.map(item => item.id), yaw, !!options?.player]); } }) } } });
+  } });
+  vm.runInContext(fs.readFileSync(path.join(root, 'cosmetic-viewer.js'), 'utf8'), context);
+  const viewer = context.window.CinnabarCosmeticViewer;
+  if (loadSkin) viewer.createSkinLoader = () => loadSkin;
+  viewer.yawFor = () => 0;
+  viewer.createViewer = () => ({ render: async (_, items, yaw, options) => {
+    rendered.push([items.map(item => item.id), yaw, !!options?.player, options?.skin]);
+  } });
   for (const script of ['marketplace-page.js', 'profile-mock.js', 'profile-view.js', 'profile.js']) vm.runInContext(fs.readFileSync(path.join(root, script), 'utf8'), context);
   await settle();
-  const p = { document, rendered, painted, frames, motion, window: context.window, text: () => document.getElementById('app').textContent,
+  const p = { document, rendered, painted, crops, frames, motion, window: context.window, text: () => document.getElementById('app').textContent,
     button: label => [...document.querySelectorAll('button')].find(item => item.textContent.startsWith(label)),
     async click(label) { const found = p.button(label); assert.ok(found, label + ' exists'); found.dispatchEvent(new window.Event('click', { bubbles: true })); await settle(); },
     async submit(form) { form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await settle(); },
+    async upload(bytes, type = 'image/png') {
+      const file = document.querySelector('#profile-skin');
+      file.files = [new File([bytes], 'skin.png', { type })];
+      file.dispatchEvent(new window.Event('change'));
+      await settle();
+    },
     async set(selector, checked, type = 'change') { const input = document.querySelector(selector); input.checked = checked; input.dispatchEvent(new window.Event(type, { bubbles: true })); await settle(); } };
   return p;
 }
@@ -66,6 +83,94 @@ const MINE = { handle: 'Digger', handle_allowed: true, handle_change_at: null, s
   profile: { published: false, bio: '', banner: 'ridge', color: 'cinnabar', showcase: [], visible: OPTIONS.sections }, badges: ['early_adopter'],
   wearable: ITEMS.map(item => item.id), options: OPTIONS };
 const OWNER = { id: 'account-1', username: 'Digger', role: 'player', suspended: false };
+
+/** Generate real PNGs without shipping a player's skin. */
+const png = (width = 64, height = 64) => sharp({ create: { width, height, channels: 4, background: '#993324' } }).png().toBuffer();
+
+test('a skin alone adds a front-facing stage and upgrades the painted avatar after the bitmap arrives', async () => {
+  const skin = { url: '/v1/profiles/skins/' + 'f'.repeat(64), slim: true };
+  const profile = { ...PUBLIC, character: {}, showcase: [], skin };
+  const ready = Promise.withResolvers();
+  const p = await page('/@Digger', liveApi({ 'GET /profiles/Digger': ok(profile) }), { paint: true, catalog: false, loadSkin: () => ready.promise });
+  const avatar = p.document.querySelector('.profile-avatar');
+  assert.ok(p.painted.get(avatar).length > 0);
+  assert.ok(p.document.querySelector('.profile-stage-canvas'));
+  assert.equal(p.document.querySelector('.profile-wearing-list'), null);
+  assert.deepEqual(plain(p.rendered), [[[], 205, true, skin]]);
+  let closed = 0;
+  ready.resolve({ width: 128, height: 128, close() { closed++; } });
+  await settle();
+  assert.equal(closed, 1);
+  assert.deepEqual(p.crops, [[false, 16, 16, 16, 16, 2, 2, 28, 28], [false, 80, 16, 16, 16, 0, 0, 32, 32]]);
+  assert.equal(p.document.querySelector('#app img'), null);
+  await p.click('Back');
+  assert.deepEqual(plain(p.rendered.at(-1)), [[], 25, true, skin]);
+  p.document.querySelector('.profile').paint();
+  avatar.remove();
+  await settle();
+  assert.equal(p.crops.length, 2);
+  assert.equal(closed, 2);
+});
+
+test('the editor rejects invalid files locally and sends a raw PNG and a JSON deletion with CSRF', async () => {
+  const calls = [], bytes = await png();
+  const skin = { url: '/v1/me/profile/skin/' + 'a'.repeat(64), source: 'upload', slim: true };
+  const api = createHttpApi('https://api.test/v1', async (url, init) => {
+    if (init.method === 'POST') calls.push([url, init]);
+    if (url.endsWith('/me')) return Response.json({ account: OWNER, csrf: 'token' });
+    return Response.json({ ...MINE, skin: url.includes('/skin?') ? skin : null });
+  });
+  const p = await page('/profile/', api, { loadSkin: async () => { throw new Error('offline'); } });
+  const input = p.document.querySelector('input[type=file]');
+  assert.equal(input.getAttribute('accept'), 'image/png');
+  for (const [file, expected] of [[Buffer.from('not a png'), /PNG/], [new Uint8Array(65537), /64 KiB/], [await png(32, 64), /64×64/]]) {
+    await p.upload(file);
+    assert.match(p.document.querySelector('.profile-skin .error').textContent, expected);
+  }
+  assert.equal(calls.length, 0);
+  p.document.querySelector('#profile-bio').value = 'Unsaved';
+  await p.set('#profile-bio', false, 'input');
+  await p.set('#profile-slim', true);
+  await p.upload(bytes);
+  assert.equal(calls[0][0], 'https://api.test/v1/me/profile/skin?slim=true');
+  assert.equal(calls[0][1].headers['Content-Type'], 'image/png');
+  assert.deepEqual(Buffer.from(calls[0][1].body), bytes);
+  assert.match(p.text(), /Uploaded on website/);
+  assert.deepEqual(p.rendered.at(-1)[3], skin);
+  await p.set('input[value="character"]', false);
+  assert.equal(p.document.querySelector('.profile-stage'), null);
+  await p.set('input[value="character"]', true);
+  await p.click('Remove skin');
+  assert.equal(calls[1][0], 'https://api.test/v1/me/profile/skin/delete');
+  assert.equal(calls[1][1].headers['Content-Type'], 'application/json');
+  assert.equal(calls[1][1].body, '{}');
+  for (const [, request] of calls) {
+    assert.equal(request.credentials, 'include');
+    assert.equal(request.headers['X-Cinnabar-CSRF'], 'token');
+  }
+  assert.equal(p.document.querySelector('#profile-bio').value, 'Unsaved');
+  assert.equal(p.document.querySelector('.profile-stage'), null);
+  assert.equal(p.button('Remove skin'), undefined);
+});
+
+test('mock skin changes persist across visits and respect character visibility', async () => {
+  const p = await page('/profile/', null, { paint: true });
+  await p.click('BlockSmith42');
+  const bytes = await png();
+  await p.upload(bytes);
+  assert.deepEqual(p.crops, [[false, 8, 8, 8, 8, 1, 1, 14, 14], [false, 40, 8, 8, 8, 0, 0, 16, 16]]);
+  const storage = p.window.localStorage;
+  const api = p.window.CinnabarProfileMock.withProfiles(Mock.createMockApi(storage), storage);
+  const read = async () => (await api.request('GET', '/profiles/BlockSmith42')).body;
+  const saved = (await read()).skin;
+  assert.deepEqual(Buffer.from(saved.bytes), bytes);
+  assert.equal(saved.source, undefined);
+  assert.equal(saved.slim, false);
+  await api.request('POST', '/me/profile', { ...MINE.profile, published: true, visible: [] });
+  assert.equal((await read()).skin, undefined);
+  assert.equal((await api.request('GET', '/me/profile')).body.skin.source, 'upload');
+  assert.equal((await api.request('POST', '/me/profile/skin/delete', {})).body.skin, null);
+});
 
 test('a public profile shows its facts as text and skips what this page does not know', async () => {
   const p = await page('/@digger', liveApi({ 'GET /profiles/digger': ok(PUBLIC) }));
@@ -310,7 +415,6 @@ test('malformed public addresses never open the owner editor', async () => {
 });
 
 test('the HTTP adapter preserves profile bodies, CSRF and only the API report cursor', async () => {
-  const { createHttpApi } = require('../marketplace-http.js');
   const calls = [], cursor = 'open.1234.6.9999';
   let link = '</v1/staff/profiles/reports?after=' + cursor + '>; rel="next"';
   const api = createHttpApi('https://api.test/v1', async (url, init) => {
@@ -327,6 +431,12 @@ test('the HTTP adapter preserves profile bodies, CSRF and only the API report cu
   assert.deepEqual(await api.request('GET', path), { ...ok([{ id: 6 }]), next: cursor });
   link = '<https://other.invalid/v1/staff/profiles/reports?after=x>; rel="next"';
   assert.equal((await api.request('GET', path)).next, undefined);
+  const bytes = await png();
+  for (const body of [bytes, new Blob([bytes], { type: 'image/png' })]) {
+    await api.request('POST', '/me/profile/skin', body);
+    assert.equal(calls.at(-1).url, 'https://api.test/v1/me/profile/skin?slim=false');
+    assert.equal(calls.at(-1).body, body);
+  }
 });
 
 test('a staff block overrides publish confirmation and does not disclose staff notes', async () => {
@@ -404,6 +514,79 @@ test('a missing canvas or failed viewer leaves readable item names and keyboard 
   assert.ok([...article.querySelectorAll('.profile-stage canvas, .profile-showcase canvas')].every(el => el.hidden));
 });
 
+test('the viewer maps classic, slim, HD and legacy skin faces and disposes cached textures', async () => {
+  const requests = [], meshes = [], textures = new Set(), filters = [];
+  let width = 64, height = 64, closed = 0;
+  const gl = new Proxy({
+    getProgramParameter: () => true, isContextLost: () => false,
+    createTexture() { const t = {}; textures.add(t); return t; },
+    deleteTexture(texture) { assert.ok(textures.delete(texture)); },
+    bufferData(_, data) { meshes.push(data); },
+    texParameteri(_, key, value) { if (key.endsWith('FILTER')) filters.push(value); },
+  }, { get: (target, prop) => target[prop] || (prop === prop.toUpperCase() ? prop : () => ({})) });
+  const target = { width: 480, height: 640, isConnected: true, getContext: () => ({ clearRect() {}, drawImage() {} }) };
+  const context = vm.createContext({ document: { createElement: () => ({ getContext: () => gl, addEventListener() {} }) },
+    URL, AbortController, AbortSignal, window: { CinnabarContent: require('../marketplace-content.js') },
+    createImageBitmap: async () => ({ width, height, close() { closed++; } }),
+    fetch: async (url, options) => { requests.push([url, options]); return new Response(null, { status: url.endsWith('missing') ? 404 : 200 }); } });
+  vm.runInContext(fs.readFileSync(path.join(root, 'cosmetic-viewer.js'), 'utf8'), context);
+  const viewer = context.window.CinnabarCosmeticViewer.createViewer('https://api.test/v1');
+  const render = async (url, slim = false) => {
+    await viewer.render(target, [], 205, { player: true, skin: { url, slim } });
+    return meshes.at(-1);
+  };
+  const publicPath = '/v1/profiles/skins/' + 'a'.repeat(64), privatePath = '/v1/me/profile/skin/' + 'b'.repeat(64);
+  for (const url of ['data:text/html,test', 'blob:test', 'javascript:alert(1)', '//other.test/img', 'https://user:pass@test/img',
+    '/v1/me', publicPath.slice(0, -1), privatePath + '?auth', privatePath + '/other']) {
+    assert.equal((await render(url)).length, 6 * 36 * 6);
+  }
+  assert.equal(requests.length, 0);
+  /** Texture coordinates at a particular corner of a front-facing triangle. */
+  function front(data, x, y, z, u, v) {
+    for (let i = 0; i < data.length; i += 18) {
+      if (data[i + 2] !== z || data[i + 8] !== z || data[i + 14] !== z) continue;
+      for (let j = i; j < i + 18; j += 6) {
+        if (data[j] === x && data[j + 1] === y && data[j + 3] === u / 64 && data[j + 4] === v / height) return;
+      }
+    }
+    assert.fail('Missing front UV ' + [u, v] + ' at ' + [x, y, z]);
+  }
+  const classic = await render(publicPath);
+  assert.equal(classic.length, 12 * 36 * 6);
+  for (const corner of [[4, 32, -4, 8, 8], [4.5, 32.5, -4.5, 40, 8], [4, 24, -2, 20, 20], [4.25, 24.25, -2.25, 20, 36],
+    [8, 24, -2, 44, 20], [-4, 24, -2, 36, 52], [4, 12, -2, 4, 20], [0, 12, -2, 20, 52],
+    [8.25, 24.25, -2.25, 44, 36], [-3.75, 24.25, -2.25, 52, 52], [4.25, 12.25, -2.25, 4, 36], [.25, 12.25, -2.25, 4, 52]]) {
+    front(classic, ...corner);
+  }
+  assert.equal(await render(publicPath), classic);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(filters, ['NEAREST', 'NEAREST']);
+  const slim = await render(publicPath, true);
+  front(slim, 7, 24, -2, 44, 20);
+  front(slim, 4, 24, -2, 47, 20);
+  front(slim, -7, 24, -2, 39, 52);
+  width = height = 128;
+  assert.deepEqual(await render(privatePath), classic);
+  width = 64; height = 32;
+  const legacy = await render('https://images.test/legacy');
+  assert.equal(legacy.length, 7 * 36 * 6);
+  front(legacy, 4.5, 32.5, -4.5, 40, 8);
+  front(legacy, -4, 24, -2, 48, 20);
+  front(legacy, -8, 24, -2, 44, 20);
+  front(legacy, 0, 12, -2, 8, 20);
+  front(legacy, -4, 12, -2, 4, 20);
+  assert.equal((await render('https://images.test/missing')).length, 6 * 36 * 6);
+  assert.equal(requests[0][0], 'https://api.test' + publicPath);
+  assert.equal(requests[2][0], 'https://api.test' + privatePath);
+  assert.deepEqual(requests.map(([, opts]) => opts.credentials), ['omit', 'omit', 'include', 'omit', 'omit']);
+  assert.ok(requests.every(([, opts]) => opts.redirect === 'error' && opts.referrerPolicy === 'no-referrer'));
+  assert.equal(closed, 4);
+  assert.equal(textures.size, 4);
+  viewer.dispose(); viewer.dispose();
+  assert.equal(textures.size, 0);
+  assert.ok(requests.every(([, opts]) => opts.signal.aborted));
+});
+
 test('the viewer rejects unsafe assets before fetching and releases shared resources once', async () => {
   const events = [], requests = [];
   const gl = new Proxy({ getProgramParameter: () => true, isContextLost: () => false }, {
@@ -425,6 +608,10 @@ test('the viewer rejects unsafe assets before fetching and releases shared resou
   assert.equal(requests.length, 0);
   await render('https://images.test/texture');
   await render('https://images.test/texture');
+  const item = { id: 'https://images.test/texture', assets: { geometry: { url: geometryPath }, texture: { url: 'https://images.test/texture' } } };
+  const before = events.filter(e => e === 'drawArrays').length;
+  await viewer.render(target, [item], 205, { player: true, skin: { url: 'data:text/html,test' } });
+  assert.equal(events.filter(e => e === 'drawArrays').length, before + 2, 'a bad skin still draws the mannequin and cosmetic');
   assert.equal(requests.length, 2);
   assert.equal(requests[0][0], 'https://api.test' + geometryPath);
   assert.ok(requests.every(([, options]) => options.credentials === 'omit' && options.redirect === 'error'));

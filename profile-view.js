@@ -147,6 +147,21 @@
     paint(7, 12, 2, 1, shade); paint(6, 14, 4, 1, shade);
   }
 
+  /** Replace the painted fallback with the front face and a slightly larger hat. */
+  async function skinPortrait(avatar, skin, loadSkin) {
+    const bitmap = await loadSkin(skin);
+    try {
+      if (!avatar.isConnected) return;
+      const context = avatar.getContext('2d');
+      if (!context) return;
+      const scale = bitmap.width / 64, face = 8 * scale;
+      avatar.width = avatar.height = 16 * scale;
+      context.imageSmoothingEnabled = false;
+      context.drawImage(bitmap, face, face, face, face, scale, scale, 14 * scale, 14 * scale);
+      context.drawImage(bitmap, 5 * face, face, face, face, 0, 0, avatar.width, avatar.height);
+    } finally { bitmap.close(); }
+  }
+
   const ORCHID = ['#F5BAFF', '#C850E8', '#801E9E'];
   const GOLD = ['#FFF6CF', '#FFC62E', '#B06F0C'];
   const MARKS = { partner: ORCHID, contributor: GOLD };
@@ -192,13 +207,15 @@
   const themeClass = color => 'theme-' + (COLORS.includes(color) ? color : COLORS[0]);
 
   /** Show equipped items even if the player cannot be rendered. */
-  function stage(viewer, items, handle) {
+  function stage(viewer, items, handle, skin) {
     const list = h('ul', { class: 'profile-wearing-list' });
-    const section = h('section', { class: 'profile-stage', 'aria-label': 'Wearing' }, h('h2', {}, 'Wearing'));
+    const title = items.length ? 'Wearing' : 'Character';
+    const section = h('section', { class: 'profile-stage', 'aria-label': title }, h('h2', {}, title));
+    const outfit = items.length ? ' wearing ' + items.map(item => item.display_name).join(', ') : '';
     const canvas = h('canvas', { class: 'profile-stage-canvas', width: 480, height: 640, tabindex: 0, role: 'img',
-      'aria-label': '@' + handle + ' wearing ' + items.map(item => item.display_name).join(', ') + '. Use the left and right arrow keys to turn.' });
+      'aria-label': '@' + handle + outfit + '. Use the left and right arrow keys to turn.' });
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    let yaw = viewer ? window.CinnabarCosmeticViewer.yawFor(items) : 0;
+    let yaw = viewer && items.length ? window.CinnabarCosmeticViewer.yawFor(items) : 205;
     let from = null, busy = false, stale = false, frame = null, previous;
     const spin = button('Spin', () => {
       if (frame !== null) return stop();
@@ -227,8 +244,8 @@
     async function draw() {
       if (busy) { stale = true; return; }
       busy = true;
-      try { do { stale = false; await viewer.render(canvas, items, yaw, { player: true }); } while (stale && canvas.isConnected); }
-      catch (_) { stop(); canvas.hidden = controls.hidden = true; equipment(false); }
+      try { do { stale = false; await viewer.render(canvas, items, yaw, { player: true, skin }); } while (stale && canvas.isConnected); }
+      catch (_) { stop(); canvas.hidden = controls.hidden = true; equipment(false); if (!items.length) unavailable(); }
       busy = false;
     }
 
@@ -261,6 +278,9 @@
       draw();
     }
 
+    /** Keep a skin-only stage readable when WebGL is unavailable. */
+    function unavailable() { section.append(h('p', { class: 'small muted' }, '3D preview unavailable.')); }
+
     equipment(!!viewer);
     if (viewer) {
       section.append(canvas, controls);
@@ -275,7 +295,8 @@
       });
       draw();
     }
-    section.append(list);
+    if (items.length) section.append(list);
+    else if (!viewer) unavailable();
     return section;
   }
 
@@ -307,7 +328,7 @@
         profile.bio || !actions ? h('p', { class: 'profile-bio', dir: 'auto', hidden: !profile.bio }, profile.bio) : null,
         since ? h('p', { class: 'small muted' }, 'Cinnabar member since ', h('time', { datetime: profile.member_since }, since)) : null),
       actions);
-    const wearing = worn.length ? stage(cosmetics.viewer, worn, profile.handle) : null;
+    const wearing = worn.length || profile.skin ? stage(cosmetics.viewer, worn, profile.handle, profile.skin) : null;
     const awards = badges.length ? h('section', {}, h('h2', {}, 'Badges'),
       h('ul', { class: 'profile-badges', 'aria-label': 'Badges' }, badges.map(key =>
         h('li', {}, EMBLEMS[key](), h('strong', {}, BADGES[key][0]), h('span', {}, BADGES[key][1]))))) : null;
@@ -319,7 +340,11 @@
     const page = h('article', { class: 'profile ' + themeClass(profile.color) }, banner, header,
       wearing || awards || showcase ? h('div', { class: 'profile-body' }, wearing,
         awards || showcase ? h('div', { class: 'profile-collection' }, awards, showcase) : null) : null, footer);
-    page.paint = () => { paintBanner(banner, profile.banner); portrait(avatar, profile.handle); };
+    page.paint = () => {
+      paintBanner(banner, profile.banner);
+      portrait(avatar, profile.handle);
+      if (profile.skin && cosmetics.loadSkin) skinPortrait(avatar, profile.skin, cosmetics.loadSkin).catch(() => { /* Keep the painted face. */ });
+    };
     return page;
   }
 
