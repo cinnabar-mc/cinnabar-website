@@ -169,7 +169,12 @@ test('mock skin changes persist across visits and respect character visibility',
   await api.request('POST', '/me/profile', { ...MINE.profile, published: true, visible: [] });
   assert.equal((await read()).skin, undefined);
   assert.equal((await api.request('GET', '/me/profile')).body.skin.source, 'upload');
-  assert.equal((await api.request('POST', '/me/profile/skin/delete', {})).body.skin, null);
+  await api.request('POST', '/me/profile/skin', { bytes, slim: false });
+  await api.request('POST', '/auth/preview', { id: '2535400000000301' });
+  await api.request('POST', '/staff/people/suspend', { id: '2535400000000102', suspended: true, reason: 'Check' });
+  await api.request('POST', '/auth/preview', { id: '2535400000000102' });
+  assert.equal((await api.request('POST', '/me/profile/skin/delete', {})).status, 200);
+  assert.equal((await api.request('GET', '/me/profile')).body.skin, null);
 });
 
 test('a public profile shows its facts as text and skips what this page does not know', async () => {
@@ -575,10 +580,19 @@ test('the viewer maps classic, slim, HD and legacy skin faces and disposes cache
   front(legacy, -8, 24, -2, 44, 20);
   front(legacy, 0, 12, -2, 8, 20);
   front(legacy, -4, 12, -2, 4, 20);
-  assert.equal((await render('https://images.test/missing')).length, 6 * 36 * 6);
+  const missingSkin = { url: 'https://images.test/missing', slim: false };
+  await viewer.render(target, [], 0, { player: true, skin: missingSkin });
+  assert.equal(meshes.at(-1).length, 6 * 36 * 6);
+  // Repeated frames on the same failed skin object reuse the failure without refetching.
+  const beforeSpin = requests.length;
+  for (let i = 0; i < 5; i++) await viewer.render(target, [], i * 15, { player: true, skin: missingSkin });
+  assert.equal(requests.length, beforeSpin);
+  // A fresh skin object retries after the previous failure was evicted from the viewer cache.
+  await viewer.render(target, [], 0, { player: true, skin: { ...missingSkin } });
+  assert.equal(requests.length, beforeSpin + 1);
   assert.equal(requests[0][0], 'https://api.test' + publicPath);
   assert.equal(requests[2][0], 'https://api.test' + privatePath);
-  assert.deepEqual(requests.map(([, opts]) => opts.credentials), ['omit', 'omit', 'include', 'omit', 'omit']);
+  assert.deepEqual(requests.map(([, opts]) => opts.credentials), ['omit', 'omit', 'include', 'omit', 'omit', 'omit']);
   assert.ok(requests.every(([, opts]) => opts.redirect === 'error' && opts.referrerPolicy === 'no-referrer'));
   assert.equal(closed, 4);
   assert.equal(textures.size, 4);

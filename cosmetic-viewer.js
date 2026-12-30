@@ -196,7 +196,7 @@
       return response.blob();
     }
     return async (skin, signal) => {
-      if (!downloads.has(skin)) downloads.set(skin, download(skin, signal).catch(error => { downloads.delete(skin); throw error; }));
+      if (!downloads.has(skin)) downloads.set(skin, download(skin, signal));
       const bitmap = await createImageBitmap(await downloads.get(skin), { premultiplyAlpha: 'none' });
       try { checkSize(bitmap.width, bitmap.height); return bitmap; }
       catch (error) { bitmap.close(); throw error; }
