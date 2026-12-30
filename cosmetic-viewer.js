@@ -196,7 +196,7 @@
       return response.blob();
     }
     return async (skin, signal) => {
-      if (!downloads.has(skin)) downloads.set(skin, download(skin, signal));
+      if (!downloads.has(skin)) downloads.set(skin, download(skin, signal).catch(error => { downloads.delete(skin); throw error; }));
       const bitmap = await createImageBitmap(await downloads.get(skin), { premultiplyAlpha: 'none' });
       try { checkSize(bitmap.width, bitmap.height); return bitmap; }
       catch (error) { bitmap.close(); throw error; }
@@ -210,7 +210,8 @@
    * Draws catalog cosmetics into 2D canvases through one shared WebGL context, so a page of cards stays within the
    * browser's context limit. Each model is posed statically on a dim mannequin and framed on the cosmetics themselves.
    */
-  function createViewer(base, loadSkin = createSkinLoader(base)) {
+  function createViewer(base, sharedSkinLoader) {
+    const loadSkin = sharedSkinLoader || createSkinLoader(base);
     const canvas = document.createElement('canvas');
     let gl;
     try { gl = canvas.getContext('webgl', { antialias: true, premultipliedAlpha: false }); }
@@ -295,8 +296,8 @@
     /** A failed skin leaves the existing mannequin and equipped items usable. */
     function playerModel(skin) {
       const key = skin.bytes instanceof Uint8Array ? skin : 'skin:' + !!skin.slim + ':' + skin.url;
-      if (!cache.has(key)) cache.set(key, loadSkin(skin, controller.signal).then(bitmap =>
-        textured(skinVertices(skin.slim, bitmap.width !== bitmap.height), bitmap)).catch(() => null));
+      if (!cache.has(key)) cache.set(key, loadSkin(skin, sharedSkinLoader ? undefined : controller.signal).then(bitmap =>
+        textured(skinVertices(skin.slim, bitmap.width !== bitmap.height), bitmap)).catch(() => { cache.delete(key); return null; }));
       return cache.get(key);
     }
 
@@ -322,7 +323,15 @@
       controller.signal.throwIfAborted();
       const context = target.getContext('2d');
       if (!context) throw new Error('Canvas unavailable.');
-      const [body, ...models] = await Promise.all([player && skin ? playerModel(skin) : null, ...items.map(load)]);
+      let body = null, models;
+      if (player) {
+        const [skinResult, ...itemResults] = await Promise.all([skin ? playerModel(skin) : null, ...items.map(item => load(item).catch(() => null))]);
+        body = skinResult;
+        models = itemResults.filter(Boolean);
+        if (!body && items.length && !models.length) throw new Error('Missing cosmetic asset.');
+      } else {
+        models = await Promise.all(items.map(load));
+      }
       controller.signal.throwIfAborted();
       if (!target.isConnected) return;
       const width = target.width, height = target.height;

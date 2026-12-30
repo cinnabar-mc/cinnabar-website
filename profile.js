@@ -38,7 +38,7 @@
     if (cosmetics.items.size) return;
     const viewer = window.CinnabarCosmeticViewer;
     cosmetics.loadSkin ||= viewer?.createSkinLoader(base);
-    cosmetics.viewer ||= viewer?.createViewer(base);
+    cosmetics.viewer ||= viewer?.createViewer(base, cosmetics.loadSkin);
     if (!base) return;
     try {
       const response = await window.fetch(base + '/cosmetics/catalog', { signal: AbortSignal.timeout(5000), credentials: 'omit' });
@@ -188,7 +188,7 @@
     return h('fieldset', { class: 'choices profile-skin' }, h('legend', {}, 'Skin'),
       skin ? h('div', { class: 'row between' }, h('span', { class: 'small muted' }, skin.source === 'client' ? 'Synced from Cinnabar' : 'Uploaded on website'),
         button('Remove skin', () => change(null))) : null,
-      h('label', { class: 'row' }, slim, 'Slim arms (Alex)'),
+      h('label', { class: 'row' }, slim, 'Upload with slim arms (Alex)'),
       h('label', { class: 'field', for: 'profile-skin' }, 'Upload skin PNG', file,
         h('span', { class: 'hint', id: 'skin-hint' }, '64×64, 64×32 or 128×128 PNG, up to 64 KiB. Also syncs automatically from Cinnabar when Xbox is linked.')), error);
   }

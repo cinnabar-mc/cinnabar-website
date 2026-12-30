@@ -155,10 +155,10 @@
       const context = avatar.getContext('2d');
       if (!context) return;
       const scale = bitmap.width / 64, face = 8 * scale;
-      avatar.width = avatar.height = 16 * scale;
+      avatar.width = avatar.height = 128;
       context.imageSmoothingEnabled = false;
-      context.drawImage(bitmap, face, face, face, face, scale, scale, 14 * scale, 14 * scale);
-      context.drawImage(bitmap, 5 * face, face, face, face, 0, 0, avatar.width, avatar.height);
+      context.drawImage(bitmap, face, face, face, face, 8, 8, 112, 112);
+      context.drawImage(bitmap, 5 * face, face, face, face, 0, 0, 128, 128);
     } finally { bitmap.close(); }
   }
 

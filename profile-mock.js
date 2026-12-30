@@ -77,7 +77,7 @@
         hidden_reason: state.hidden[me.id] ? state.hidden[me.id].message || 'Contact staff if you think this is a mistake.' : null,
         badges: badges(me.id), wearable: WEARABLE, options: OPTIONS });
       if (path === '/me/profile' && method === 'GET') return mine();
-      if (me.suspended && !(path === '/me/profile/delete' || (path === '/me/profile' && body.published === false))) return fail(403, 'Your account is suspended.');
+      if (me.suspended && !(path === '/me/profile/delete' || path === '/me/profile/skin/delete' || (path === '/me/profile' && body.published === false))) return fail(403, 'Your account is suspended.');
       if (method === 'GET' && path.split('?')[0] === '/staff/profiles/reports') {
         if (!window.CinnabarMarket.atLeast(me, 'moderator')) return fail(403, 'Staff only.');
         return reports(me, new URLSearchParams(path.split('?')[1]).get('after'));

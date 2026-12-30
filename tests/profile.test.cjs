@@ -101,7 +101,7 @@ test('a skin alone adds a front-facing stage and upgrades the painted avatar aft
   ready.resolve({ width: 128, height: 128, close() { closed++; } });
   await settle();
   assert.equal(closed, 1);
-  assert.deepEqual(p.crops, [[false, 16, 16, 16, 16, 2, 2, 28, 28], [false, 80, 16, 16, 16, 0, 0, 32, 32]]);
+  assert.deepEqual(p.crops, [[false, 16, 16, 16, 16, 8, 8, 112, 112], [false, 80, 16, 16, 16, 0, 0, 128, 128]]);
   assert.equal(p.document.querySelector('#app img'), null);
   await p.click('Back');
   assert.deepEqual(plain(p.rendered.at(-1)), [[], 25, true, skin]);
@@ -158,7 +158,7 @@ test('mock skin changes persist across visits and respect character visibility',
   await p.click('BlockSmith42');
   const bytes = await png();
   await p.upload(bytes);
-  assert.deepEqual(p.crops, [[false, 8, 8, 8, 8, 1, 1, 14, 14], [false, 40, 8, 8, 8, 0, 0, 16, 16]]);
+  assert.deepEqual(p.crops, [[false, 8, 8, 8, 8, 8, 8, 112, 112], [false, 40, 8, 8, 8, 0, 0, 128, 128]]);
   const storage = p.window.localStorage;
   const api = p.window.CinnabarProfileMock.withProfiles(Mock.createMockApi(storage), storage);
   const read = async () => (await api.request('GET', '/profiles/BlockSmith42')).body;
