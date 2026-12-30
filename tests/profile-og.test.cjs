@@ -70,7 +70,7 @@ test('personalizes the generated head, escapes user text, and keeps the page bod
   assert.equal(get('og:image:height'), '630');
   assert.equal(get('twitter:card'), 'summary_large_image');
   assert.match(get('og:image'), /^https:\/\/cinnabar\.gg\/@River_31\/og\.png\?v=[a-f0-9]{12}$/);
-  assert.equal(get('description'), bio + '\nDeveloper · Partner · Contributor · Verified creator · Early adopter');
+  assert.equal(get('description'), bio + '\nMaintainer · Partner · Contributor · Early adopter');
   for (const name of ['og', 'twitter']) {
     assert.equal(get(name + ':title'), '@River_31 · Cinnabar');
     assert.equal(get(name + ':description'), get('description'));
@@ -105,7 +105,24 @@ test('non-partner colors follow the rendered theme rules and empty profiles keep
   }
 });
 
-test('only card inputs version the absolute preview image URL', async t => {
+test('both partner badges share one label, gem and orchid accent', async t => {
+  let badges;
+  const { request } = site(t, () => Response.json({ ...PUBLIC, badges }));
+  const images = new Set();
+  for (badges of [['partner'], ['verified_creator'], ['verified_creator', 'partner', 'partner']]) {
+    const get = metadata(await (await request('/@River_31')).text());
+    assert.equal(get('og:description'), 'Partner');
+    assert.equal(get('theme-color'), '#C850E8');
+    const { bytes, pixel } = await card(await request('/@River_31/og.png'));
+    assert.equal(pixel(1199, 3), 0xc850e8);
+    images.add(crc32(bytes));
+  }
+  assert.equal(images.size, 1);
+  badges = ['developer', 'contributor', 'early_adopter'];
+  assert.equal((await card(await request('/@River_31/og.png'))).pixel(0, 0), 0x2f7f96);
+});
+
+test('card inputs including edits to an existing bio version the absolute preview image URL', async t => {
   let profile;
   const { request } = site(t, () => Response.json(profile));
   async function image(change) {
@@ -113,8 +130,8 @@ test('only card inputs version the absolute preview image URL', async t => {
     return metadata(await (await request('/@river_31')).text())('og:image');
   }
   const original = await image({});
-  assert.equal(await image({ bio: 'New bio' }), original);
-  for (const edit of [{ handle: 'RIVER_31' }, { badges: [] }, { banner: 'stars' }, { color: 'slate' },
+  assert.notEqual(await image({ bio: 'New bio' }), await image({ bio: 'Updated bio' }));
+  for (const edit of [{ bio: 'New bio' }, { handle: 'RIVER_31' }, { badges: [] }, { banner: 'stars' }, { color: 'slate' },
     { member_since: null }, { skin: { url: SKIN, slim: true } }, { skin: { url: SKIN.replace(/a$/, 'b'), slim: false } }]) {
     assert.notEqual(await image(edit), original);
   }
@@ -323,7 +340,16 @@ test('a runtime without redirect:error requests manual handling and rejects redi
   assert.equal(fetch.mock.calls[0].arguments[1].redirect, 'manual');
 });
 
-test('each scene fits the widest handle, all role marks and the remaining badges', async t => {
+/** Collect the rows of solid text or gem pixels inside the stage. */
+function rowsOf(pixel, color) {
+  const rows = [];
+  for (let y = 258; y < 630; y++) for (let x = 0; x < 900; x++) {
+    if (pixel(x, y) === color) { rows.push(y); break; }
+  }
+  return rows;
+}
+
+test('each scene fits the widest handle and four ordered gems without chips', async t => {
   let banner;
   const { request } = site(t, () => Response.json({ ...PUBLIC, banner, handle: 'WWWWWWWWWWWWWWWW' }));
   const images = new Set();
@@ -331,15 +357,71 @@ test('each scene fits the widest handle, all role marks and the remaining badges
     const { bytes, pixel } = await card(await request('/@WWWWWWWWWWWWWWWW/og.png'));
     images.add(crc32(bytes));
     assert.equal(pixel(900, 342), 0x4c3c39);
-    const line = Array.from({ length: 900 }, (_, x) => pixel(x, 350));
-    assert.ok(line.includes(0xcd5340) && line.includes(0xc850e8) && line.includes(0xffc62e));
+    const [center] = rowsOf(pixel, 0xe3382c);
+    assert.ok(center);
+    const line = Array.from({ length: 900 }, (_, x) => pixel(x, center));
+    const colors = [0xf6eee7, 0xff6254, 0x0e0506, 0xe3382c, 0xba1e18, 0xc850e8, 0xffc62e, 0x3ce0e8, 0xc8ffff];
+    let previous = -1;
+    for (const color of colors) {
+      const x = line.indexOf(color);
+      assert.ok(x > previous, color.toString(16));
+      previous = x;
+    }
     assert.ok(line.slice(-40).every(color => color === 0x0b0708));
-    const chips = Array.from({ length: 1200 }, (_, x) => pixel(x, 526));
-    assert.equal(chips.filter((color, x) => color === 0x2e2423 && chips[x - 1] !== color).length, 2);
-    assert.ok(chips.slice(-56).every(color => color === 0x0b0708));
-    assert.equal(pixel(56, 610), 0x0b0708);
+    assert.ok(rowsOf(pixel, 0x127b8e)[0] > center);
+    assert.deepEqual(rowsOf(pixel, 0x2e2423), []);
+    assert.deepEqual(rowsOf(pixel, 0x151011), []);
+    assert.equal(pixel(84, 52), 0xe34234);
+    assert.equal(pixel(84, 56), 0xffa090);
+    assert.equal(pixel(84, 76), 0x9e2418);
   }
   assert.equal(images.size, 4);
+});
+
+test('Archivo renders printable ASCII and punctuation, hiding unsupported bios only in the PNG', async t => {
+  let bio;
+  const { request } = site(t, () => Response.json({ ...PUBLIC, bio }));
+  const image = async () => card(await request('/@River_31/og.png'));
+  const empty = await image();
+  for (bio of ['   ', 'English and 日本語', 'Minecraft 🪨', 'W'.repeat(150) + '😃']) {
+    assert.deepEqual((await image()).bytes, empty.bytes);
+    if (bio.trim()) assert.ok(metadata(await (await request('/@River_31')).text())('og:description').startsWith(bio));
+  }
+  const chars = Array.from({ length: 95 }, (_, i) => String.fromCharCode(i + 32)).join('') + '·—–’‘“”…';
+  for (let i = 0; i < chars.length; i += 24) {
+    bio = chars.slice(i, i + 24);
+    const { pixel } = await image();
+    const rows = rowsOf(pixel, 0xd8ccc3);
+    assert.ok(rows.length > 0 && rows.at(-1) - rows[0] < 30);
+    assert.ok(rows[0] > rowsOf(pixel, 0xf6eee7).at(-1));
+    assert.ok(rows.at(-1) < rowsOf(pixel, 0xab9d93)[0]);
+  }
+  bio = '  Bedrock\tPvP\n&\u00a0performance  ';
+  const normalized = await image();
+  bio = 'Bedrock PvP & performance';
+  assert.deepEqual((await image()).bytes, normalized.bytes);
+});
+
+test('long bios wrap at words and ellipsize the second line within the text column', async t => {
+  let bio;
+  const { request } = site(t, () => Response.json({ ...PUBLIC, bio }));
+  const image = async () => card(await request('/@River_31/og.png'));
+  const first = 'W'.repeat(28);
+  bio = first + ' ' + 'W'.repeat(80);
+  const { bytes, pixel } = await image();
+  const rows = rowsOf(pixel, 0xd8ccc3);
+  assert.ok(rows.at(-1) - rows[0] > 40);
+  for (const y of rows) for (let x = 856; x < 900; x++) assert.equal(pixel(x, y), 0x0b0708);
+  bio = first + ' ' + 'W'.repeat(29) + '…';
+  assert.deepEqual((await image()).bytes, bytes);
+  bio = 'W'.repeat(100);
+  const unbroken = await image();
+  bio = 'W'.repeat(30) + ' ' + 'W'.repeat(29) + '…';
+  assert.deepEqual((await image()).bytes, unbroken.bytes);
+  bio = first + ' ' + first + ' performance';
+  const wrapped = await image();
+  bio = first + ' ' + first + '…';
+  assert.deepEqual((await image()).bytes, wrapped.bytes);
 });
 
 test('a hidden date leaves just the link below a centered, antialiased name without badges', async t => {

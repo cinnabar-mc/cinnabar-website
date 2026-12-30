@@ -18,6 +18,7 @@ from PIL import ImageFont
 
 ROOT = Path(__file__).resolve().parent
 HANDLE = "@" + string.ascii_letters + string.digits + "_"
+TEXT = "".join(map(chr, range(0x20, 0x7F))) + "·—–’‘“”…"
 ARCHIVO = "archivo-latin-wdth-normal.woff2"
 SILKSCREEN = "silkscreen-latin-700-normal.woff2"
 
@@ -27,6 +28,8 @@ def bake(source, chars, size, pixels, **axes):
     font = TTFont(ROOT / "assets/fonts" / source)
     if axes:
         instantiateVariableFont(font, axes, inplace=True)
+    if missing := set(map(ord, chars)) - font.getBestCmap().keys():
+        raise ValueError(f"{source} lacks glyphs for {missing}")
     font.flavor = None
     data = io.BytesIO()
     font.save(data)
@@ -63,7 +66,8 @@ def main():
         "hero": bake(ARCHIVO, HANDLE, 84, pixels, wght=800, wdth=108),
         "compact": bake(ARCHIVO, HANDLE, 56, pixels, wght=800, wdth=108),
         "narrow": bake(ARCHIVO, HANDLE, 54, pixels, wght=800, wdth=65),
-        "body": bake(ARCHIVO, HANDLE + " ./·", 24, pixels, wght=500, wdth=100),
+        "body": bake(ARCHIVO, TEXT, 24, pixels, wght=500, wdth=100),
+        "bio": bake(ARCHIVO, TEXT, 28, pixels, wght=500, wdth=100),
         "brand": bake(SILKSCREEN, "CINABR", 16, pixels),
     }
     metrics = json.dumps(atlas, separators=(",", ":")).encode()

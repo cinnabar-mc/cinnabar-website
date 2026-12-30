@@ -1,4 +1,4 @@
-import { accent, awards, BADGES, publicFetch, readLimited, renderCard } from './profile-og.mjs';
+import { accent, awards, BADGES, profileBio, publicFetch, readLimited, renderCard } from './profile-og.mjs';
 
 const configurations = new WeakMap();
 
@@ -32,8 +32,8 @@ async function lookup(assets, url, handle) {
 }
 
 /** Fingerprint the public fields that can affect the card. */
-async function version({ handle, banner, color, member_since, badges, skin }) {
-  const input = JSON.stringify([handle, banner, color, member_since, badges, skin?.url, skin?.slim]);
+async function version({ handle, banner, color, member_since, badges, skin, bio }) {
+  const input = JSON.stringify([handle, banner, color, member_since, badges, skin?.url, skin?.slim, bio]);
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
   return Array.from(new Uint8Array(hash, 0, 6), byte => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -47,7 +47,7 @@ async function personalize(html, origin, profile) {
   const url = origin + '/@' + profile.handle;
   const image = url + '/og.png?v=' + await version(profile);
   const alt = '@' + profile.handle + '’s Cinnabar profile';
-  const bio = typeof profile.bio === 'string' ? profile.bio.replace(/[\s\p{Cc}]+/gu, ' ').trim() : '';
+  const bio = profileBio(profile);
   const labels = awards(profile).map(key => BADGES[key]).join(' · ');
   const description = [bio, labels].filter(Boolean).join('\n') || 'A Cinnabar player’s public profile.';
   const fields = {

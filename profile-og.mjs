@@ -1,23 +1,32 @@
 import fontData from './profile-og-font.mjs';
 
 // The profile viewer's five-tone landscapes, marks and fallback portrait on an integer grid.
-const GROUND = 0x0b0708, INK = 0xf6eee7, QUIET = 0xab9d93, LINE = 0x2e2423;
+const GROUND = 0x0b0708, INK = 0xf6eee7, BIO = 0xd8ccc3, QUIET = 0xab9d93;
 const THEMES = {
   cinnabar: '#B8281E', amber: '#c07a1f', moss: '#5f8a3a', tide: '#2f7f96', dusk: '#8a4f9e', slate: '#6c7688',
 };
-const ORCHID = [0xf5baff, 0xc850e8, 0x801e9e], GOLD = [0xfff6cf, 0xffc62e, 0xb06f0c];
+const ORCHID = '#C850E8';
 export const BADGES = {
-  developer: 'Developer', partner: 'Partner', contributor: 'Contributor',
-  verified_creator: 'Verified creator', early_adopter: 'Early adopter',
+  maintainer: 'Maintainer', partner: 'Partner', contributor: 'Contributor', early_adopter: 'Early adopter',
 };
 
 /** Resolve known awards once each, in display order. */
-export function awards(profile) {
-  return Object.keys(BADGES).filter(key => Array.isArray(profile.badges) && profile.badges.includes(key));
+export function awards({ badges }) {
+  if (!Array.isArray(badges)) return [];
+  return Object.keys(BADGES).filter(key => {
+    if (key === 'maintainer') return badges.includes('developer');
+    if (key === 'partner') return badges.includes('partner') || badges.includes('verified_creator');
+    return badges.includes(key);
+  });
+}
+
+/** Collapse whitespace for both the native description and the card. */
+export function profileBio({ bio }) {
+  return typeof bio === 'string' ? bio.replace(/[\s\p{Cc}]+/gu, ' ').trim() : '';
 }
 
 const theme = color => Object.hasOwn(THEMES, color) ? THEMES[color] : THEMES.cinnabar;
-export const accent = profile => awards(profile).includes('partner') ? '#C850E8' : theme(profile.color);
+export const accent = profile => awards(profile).includes('partner') ? ORCHID : theme(profile.color);
 
 /** Mix packed RGB channels with the same rounding as the profile canvas. */
 function mix(from, to, amount) {
@@ -270,25 +279,13 @@ function portrait(paint, handle, tones) {
   paint(7, 12, 2, 1, shade); paint(6, 14, 4, 1, shade);
 }
 
-const DIAMOND = ['...1...', '..121..', '.11221.', '1222223', '.33233.', '..333..', '...3...'];
-const EMBLEMS = {
-  developer: [[0xcd5340, INK], [
-    '............', '111111111111', '111111111111', '1..........1', '1.2........1', '1..2.......1',
-    '1...2......1', '1..2.......1', '1.2...2222.1', '1..........1', '111111111111', '............',
-  ]],
-  partner: [ORCHID, DIAMOND],
-  contributor: [GOLD, [
-    '............', '............', '..111111....', '.12222221...', '.12222222...', '...22.3222..',
-    '.....33.22..', '....33...22.', '...33....22.', '..33........', '.33.........', '............',
-  ]],
-  verified_creator: [[0x539bae, 0xd8fbff], [
-    '....1111....', '..11111111..', '.1111111111.', '.1111111121.', '111111112211', '112211122211',
-    '112221222111', '112222221111', '.1122221111.', '.1112211111.', '..11111111..', '....1111....',
-  ]],
-  early_adopter: [[0xd8ccc3, 0xd78363], [
-    '..11111111..', '..1......1..', '..1......1..', '..1.2222.1..', '...122221...', '.....22.....',
-    '.....22.....', '...1....1...', '..1..22..1..', '..1.2222.1..', '..1......1..', '..11111111..',
-  ]],
+const GEM = ['...1...', '..121..', '.12111.', '1211111', '.11113.', '..133..', '...3...'];
+const EMBER = ['...1...', '..131..', '.13332.', '1334332', '.23332.', '..232..', '...2...'];
+const GEMS = {
+  maintainer: [[0xff6254, 0xba1e18, 0x0e0506, 0xe3382c], EMBER],
+  partner: [[parseInt(ORCHID.slice(1), 16), 0xf5baff, 0x801e9e], GEM],
+  contributor: [[0xffc62e, 0xfff6cf, 0xb06f0c], GEM],
+  early_adopter: [[0x3ce0e8, 0xc8ffff, 0x127b8e], GEM],
 };
 
 // Each row starts with PNG filter zero. Keep indices wide enough for detailed HD skins.
@@ -336,18 +333,43 @@ async function fonts() {
   return atlas;
 }
 
-/** Keep fractional advances and pair adjustments until a glyph reaches the pixel grid. */
+/** Keep fractional advances until painting. A visitor can stop at the first glyph that won't fit. */
 function layout(font, text, paint, scale = 1) {
   const step = scale * font.size / font.units;
   let pen = 0, previous = '';
   for (const c of text) {
     pen += font.pairs[previous + c] ?? 0;
     const glyph = font.glyphs[c];
-    paint?.(glyph, Math.round(pen * step), c);
+    if (paint?.(glyph, Math.round(pen * step), c) === false) break;
     pen += glyph[0];
     previous = c;
   }
   return Math.round(pen * step);
+}
+
+// Inset the text one pixel for the negative left bearing of j and y.
+const BIO_X = 57, BIO_WIDTH = 856 - BIO_X;
+
+/** Wrap at word boundaries, splitting oversized words and reserving space for a final ellipsis. */
+function bioLines(face, profile) {
+  let text = profileBio(profile).replace(/[‐‑]/g, '-');
+  for (const c of text) if (!Object.hasOwn(face.glyphs, c)) return [];
+  const lines = [];
+  while (text) {
+    let end = 0;
+    layout(face, text, ([, dx, , w], left) => {
+      if (left + dx + w > BIO_WIDTH) return false;
+      end++;
+    });
+    if (end === text.length) return [...lines, text];
+    if (lines.length) while (layout(face, text.slice(0, end) + '…') > BIO_WIDTH) end--;
+    const space = text.lastIndexOf(' ', end);
+    const split = space > 0 ? space : end;
+    if (lines.length) return [...lines, text.slice(0, split) + '…'];
+    lines.push(text.slice(0, split));
+    text = text.slice(split).trimStart();
+  }
+  return lines;
 }
 
 /** Omit the date and its separator together when membership is hidden. */
@@ -416,7 +438,7 @@ export async function renderCard(profile, apiOrigin) {
   box(0, 258, 1200, 630 - 258, GROUND);
 
   box(56, 36, 300, 60, GROUND);
-  icon(72, 52, 4, [0xf18165, parseInt(THEMES.cinnabar.slice(1), 16), 0x88201a], DIAMOND);
+  icon(72, 52, 4, [0xe34234, 0xffa090, 0x9e2418], GEM);
   layout(font.brand, 'CINNABAR', ([, dx, dy, w, h, offset], left) => {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       if (font.coverage[offset++]) box(116 + left + 2 * (dx + i), 76 + 2 * (dy + j), 2, 2, INK);
@@ -433,36 +455,23 @@ export async function renderCard(profile, apiOrigin) {
     portrait((x, y, w, h, rgb) => faceBox(x * 14, y * 14, w * 14, h * 14, rgb), profile.handle, tones);
   }
 
-  const inlineMarks = {
-    developer: [3, ...EMBLEMS.developer],
-    partner: [6, ORCHID, DIAMOND],
-    contributor: [6, GOLD, DIAMOND],
-  };
-  const marks = badges.filter(key => Object.hasOwn(inlineMarks, key));
-  const cardBadges = badges.filter(key => !Object.hasOwn(inlineMarks, key));
-  const name = '@' + profile.handle, available = 900 - 56 - 40 - marks.length * 56;
+  const name = '@' + profile.handle, lines = bioLines(font.bio, profile);
+  const gemScale = 6, gap = 20, spacing = 14;
+  const gemWidth = badges.length * GEM.length * gemScale;
+  const available = 860 - 56 - (badges.length ? gap + gemWidth + (badges.length - 1) * spacing : 0);
   const face = profile.handle.length <= 10 && layout(font.hero, name) <= available ? font.hero
     : layout(font.compact, name) <= available ? font.compact : font.narrow;
-  const center = cardBadges.length ? 350 : 410;
-  const width = label(face, name, 56, center + Math.round(face.size * .31), INK, GROUND, mix(base, INK, .6));
-  const tight = 56 + width + 20 + marks.length * 56 > 860;
-  const gap = tight ? 12 : 20, slot = tight ? 36 : 56;
-  marks.forEach((key, i) => {
-    const [baseScale, ramp, rows] = inlineMarks[key];
-    const scale = tight ? Math.max(2, baseScale - (rows.length === 7 ? 2 : 1)) : baseScale;
-    const px = rows.length * scale;
-    icon(56 + width + gap + i * slot + Math.round((slot - 14 - px) / 2), center - Math.round(px / 2), scale, ramp, rows);
+  const tierGap = 24, lineHeight = 38, metadataHeight = 32;
+  const bioHeight = lines.length ? tierGap + lines.length * lineHeight : 0;
+  const center = (258 + 630 - bioHeight - tierGap - metadataHeight) / 2;
+  const width = label(face, name, 56, center + Math.round(face.size / 4), INK, GROUND, mix(base, INK, .6));
+  const tight = width > available, scale = tight ? 4 : gemScale;
+  const start = 56 + width + (tight ? 12 : gap), step = GEM.length * scale + (tight ? 5 : spacing);
+  badges.forEach((key, i) => {
+    icon(start + i * step, center - GEM.length * scale / 2, scale, ...GEMS[key]);
   });
-  label(font.body, metadata(profile), 56, center + 96, QUIET);
-
-  let x = 56;
-  for (const key of cardBadges) {
-    const chipWidth = 78 + layout(font.body, BADGES[key]);
-    box(x, 526, chipWidth, 64, LINE);
-    box(x + 2, 528, chipWidth - 4, 60, 0x151011);
-    icon(x + 22, 546, 2, ...EMBLEMS[key]);
-    label(font.body, BADGES[key], x + 56, 566, 0xd8ccc3, 0x151011);
-    x += chipWidth + 16;
-  }
+  const belowName = center + face.size / 2 + tierGap;
+  lines.forEach((line, i) => label(font.bio, line, BIO_X, belowName + 26 + i * lineHeight, BIO));
+  label(font.body, metadata(profile), 56, belowName + bioHeight + 22, QUIET);
   return encode(pixels, colors);
 }
