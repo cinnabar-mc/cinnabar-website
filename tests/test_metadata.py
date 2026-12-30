@@ -24,7 +24,7 @@ ORIGIN = "https://cinnabar.gg"
 UNLISTED = {"404.html", "docs/modding/404.html", "dashboard/index.html", "profile/index.html"}
 # Files that repeat another page, and the address that page is indexed at.
 COPIES = {"marketplace/index.html": "/mods/", "docs/modding/introduction.html": "/docs/modding/"}
-SITE_PAGES = {"index.html": "/", "mod/index.html": "/mod/", "mods/index.html": "/mods/"}
+SITE_PAGES = {"index.html": "/", "mod/index.html": "/mod/", "mods/index.html": "/mods/", "benchmarks/index.html": "/benchmarks/"}
 
 
 class Head(HTMLParser):
