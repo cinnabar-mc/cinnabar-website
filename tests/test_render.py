@@ -5,7 +5,10 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import shlex
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from urllib.parse import urlsplit
@@ -84,6 +87,22 @@ class RenderTests(unittest.TestCase):
         script = (self.output / "downloads.js").read_text(encoding="utf-8")
         return json.loads(script.removeprefix("window.CINNABAR_DOWNLOADS = ").removesuffix(";\n"))
 
+    def test_deploy_checks_only_addressable_files(self):
+        """Exercise both verification loops against a build with Cloudflare routing rules."""
+        workflow = (SITE / ".github/workflows/website.yml").read_text(encoding="utf-8")
+        selections = re.findall(r"done < <\((find dist [^)]+)\)", workflow)
+        self.assertEqual(len(selections), 2)
+        dist = self.root / "dist"
+        (dist / "setup").mkdir(parents=True)
+        for name in ["_redirects", "setup/index.html", "two words.js"]:
+            (dist / name).touch()
+        for selection in selections:
+            command = shlex.split(selection)
+            if sys.platform == "win32":
+                command[0] = Path(shutil.which("git")).parents[1] / "usr/bin/find.exe"
+            files = subprocess.check_output(command, cwd=self.root).split(b"\0")
+            self.assertCountEqual(files, [b"dist/setup/index.html", b"dist/two words.js", b""])
+
     def test_discord_mark_uses_shared_client_branding(self):
         (self.repository / RENDER.INPUTS["discord_mark"]).write_text("M0 0L1 1Z\n")
         RENDER.build(self.repository, self.output)
@@ -134,13 +153,19 @@ class RenderTests(unittest.TestCase):
             "index.html", "404.html", "downloads.js", "app.js", "activity.js", "presence.js", "history.js", "download-count.js",
             "title.png", "title-720.webp", "title-1440.webp", "docs", "mod", "assets",
             "mods", "marketplace", "marketplace.css", "marketplace-capabilities.js",
-            "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js", "marketplace-page.js", "dashboard.js", "dashboard", "setup.js", "setup", "_redirects",
+            "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js",
+            "marketplace-page.js", "dashboard.js", "dashboard", "setup.js", "setup", "_redirects",
             "marketplace-validation.js", "marketplace.js", "validator",
             "benchmarks", "benchmarks.css", "benchmarks.js",
             "arcade-scene.js", "arcade-ui.js", "arcade-chart.js",
             "favicon.svg", "apple-touch-icon.png", "robots.txt", "sitemap.xml", "llms.txt",
         })
         self.assertFalse((self.output / self.config["install_script"]).exists())
+        self.assertEqual((self.output / "_redirects").read_text().split(), ["/setup/*", "/setup/", "200"])
+        page = Page()
+        page.feed((self.output / "setup/index.html").read_text(encoding="utf-8"))
+        self.assertEqual([script["src"] for script in page.scripts if "src" in script],
+                         ["/downloads.js", "/marketplace-page.js", "/setup.js"])
 
     def test_official_mod_page_download_and_shared_navigation(self):
         """Keep the pack reachable and use the configured API for anonymous downloads."""
@@ -201,8 +226,8 @@ class RenderTests(unittest.TestCase):
     def test_benchmarks_page_is_linked_everywhere_and_complete_without_scripts(self):
         """Link the page from every header, mark it current only on itself, and publish the sample already rendered."""
         RENDER.build(self.repository, self.output)
-        for route in ["index.html", "mod/index.html", "mods/index.html", "benchmarks/index.html", "dashboard/index.html", "404.html",
-                      "docs/modding/index.html"]:
+        for route in ["index.html", "mod/index.html", "mods/index.html", "benchmarks/index.html", "dashboard/index.html",
+                      "setup/index.html", "404.html", "docs/modding/index.html"]:
             page = Page()
             page.feed((self.output / route).read_text(encoding="utf-8"))
             link, = [attrs for tag, attrs, _ in page.elements if tag == "a" and attrs.get("class") == "benchmarks-link"]

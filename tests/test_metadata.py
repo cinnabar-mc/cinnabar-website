@@ -185,6 +185,10 @@ class MetadataTests(unittest.TestCase):
         """The preview deploys to a public address with sample mods, so no page there may be indexed."""
         preview = read(self.preview_output)
         self.assertEqual(set(preview), set(self.pages))
+        for output, pages in [(self.output, self.pages), (self.preview_output, preview)]:
+            self.assertNotIn("og:url", pages["setup/index.html"].meta)
+            for index in ["sitemap.xml", "robots.txt", "llms.txt"]:
+                self.assertNotIn("/setup/", (output / index).read_text(encoding="utf-8"))
         for name, page in [*preview.items(), *((name, self.pages[name]) for name in UNLISTED)]:
             self.assertEqual(page.meta["robots"], ["noindex, follow"], name)
             self.assertNotIn("canonical", page.links, name)

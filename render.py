@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 
 from source import CHECKOUT, load_config
 from mdbook import binary
-from metadata import SHARE_IMAGE, SHARE_IMAGE_PATH, describe, describe_book, public_path, write_indexes
+from metadata import ORIGIN, SHARE_IMAGE, SHARE_IMAGE_PATH, describe, describe_book, public_path, write_indexes
 
 
 HERE = Path(__file__).resolve().parent
@@ -183,6 +183,7 @@ def build(repository, output, marketplace_backend="http"):
     red = ET.fromstring(icon).find("{http://www.w3.org/2000/svg}rect").attrib["fill"]
     header_styles = (HERE / "site-header.css").read_text(encoding="utf-8")
     replacements = {
+        "@@SITE_ORIGIN@@": ORIGIN,
         "@@THEME_COLOR@@": re.search(r"--ground: (#[0-9a-f]{6});", header_styles)[1],
         "@@DISCORD_MARK@@": (repository / INPUTS["discord_mark"]).read_text(encoding="utf-8").strip(),
         "@@RED@@": red,
@@ -228,9 +229,9 @@ def build(repository, output, marketplace_backend="http"):
     (output / "marketplace").mkdir(exist_ok=True)
     shutil.copyfile(output / "mods/index.html", output / "marketplace/index.html")
     for script in ("marketplace-core.js", "marketplace-mock.js", "marketplace-http.js",
-                   "marketplace-content.js", "marketplace-validation.js", "marketplace-page.js", "marketplace.js", "dashboard.js", "setup.js"):
+                   "marketplace-content.js", "marketplace-validation.js", "marketplace-page.js", "marketplace.js",
+                   "dashboard.js", "setup.js"):
         shutil.copyfile(HERE / script, output / script)
-    # Addresses that share one page, such as every setup's own link.
     shutil.copyfile(HERE / "_redirects", output / "_redirects")
     subprocess.run(["node", str(HERE / "build-validator.mjs"), str(output / "validator")], check=True)
     (output / "downloads.js").write_text("window.CINNABAR_DOWNLOADS = " + json.dumps(config) + ";\n")

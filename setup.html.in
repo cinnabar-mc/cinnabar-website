@@ -7,23 +7,30 @@
   <title>Shared setup · Cinnabar</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <meta name="theme-color" content="#0b0708">
+  <meta name="theme-color" content="@@THEME_COLOR@@">
   <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/silkscreen-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/marketplace.css">
   <style>
     @@SITE_HEADER_STYLES@@
-    /* Every setup is served from this page at its own address, so every link and asset is absolute. */
-    .setup { display: grid; align-content: start; gap: 32px; max-width: 960px; padding-block: 48px 96px; }
+    .setup { display: grid; align-content: start; gap: 32px; max-width: 960px; margin-inline: auto; padding-block: clamp(24px, 5vw, 56px) 96px; overflow-wrap: anywhere; }
     .setup .empty h1 { color: var(--ink); }
     .setup-heading { display: grid; gap: 8px; }
-    .setup-heading h1, .setup dd, .setup li { overflow-wrap: anywhere; }
+    .setup-heading h1 { font-size: clamp(32px, 5vw, 52px); }
+    .setup-heading span, .setup-part h2 { font: 400 16px/1.25 var(--pixel); text-transform: uppercase; letter-spacing: 0; }
+    .setup-heading span { color: var(--red-text); }
+    .setup-part h2 { font-size: 24px; margin-bottom: 8px; }
+    .setup .row { flex-wrap: wrap; }
+    .setup :focus { scroll-margin-top: 96px; }
     .setup-heading p, .setup-help, .setup-part > p { color: var(--soft); }
     .setup-use { display: grid; justify-items: start; gap: 12px; }
     .setup-help { max-width: 68ch; font-size: 15px; }
+    .setup-use [role=status]:empty { display: none; }
+    .setup-use [role=status] { color: var(--soft); }
     .setup-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; }
     .setup-part { padding-top: 16px; border-top: 1px solid var(--line); }
     .setup-part ul, .setup-part ol, .setup-part dl { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+    .setup-part ol { list-style: decimal; padding-left: 1.5em; }
     .setup-part small { color: var(--quiet); font-size: 14px; }
     .setup-part dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
     .setup-part dt { color: var(--soft); }
@@ -32,11 +39,14 @@
   </style>
 </head>
 <body>
-  <a class="skip-link" href="#setup">Skip to setup</a>
+  <a class="skip-to-content" href="#setup">Skip to setup</a>
   @@SITE_HEADER@@
   <div class="shell">
-    <main class="setup" id="setup" tabindex="-1" aria-busy="true"><p class="empty" role="status">Loading setup…</p></main>
-    <noscript><p class="notice">Enable JavaScript to see this setup, or paste its link in the client under Settings, Setups.</p></noscript>
+    <main class="setup" id="setup" data-origin="@@SITE_ORIGIN@@" tabindex="-1">
+      <noscript>
+        <p class="notice">Enable JavaScript to see this setup, or paste its link in Cinnabar under Settings → Setups.</p>
+      </noscript>
+    </main>
   </div>
   <script src="/downloads.js" defer></script>
   <script src="/marketplace-page.js" defer></script>
