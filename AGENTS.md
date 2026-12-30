@@ -13,4 +13,5 @@ the generated output. Only `main` deploys; other refs may validate.
 Keep secrets in GitHub's `website` environment. Never commit credentials, generated
 `dist/`, `.source/`, or Wrangler state. Use imperative PR titles and exactly one
 of `new`, `fix`, `performance`, or `internal`. Review executable changes before
-merging. Keep agent reports in the configured private checkout.
+merging: the advisory `Review record` check passes once the review tools record a
+review of the latest commit. Keep agent reports in the configured private checkout.
