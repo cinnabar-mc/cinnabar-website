@@ -89,6 +89,9 @@ Shared setups stay out of search, the sitemap and `llms.txt` in both builds.
 
 ## Search and link previews
 
+`worker.mjs` serves dynamic Open Graph metadata and 1200×630 PNG cards for public `/@handle` profiles,
+while Cloudflare serves static `dist/` assets directly.
+
 `metadata.py` adds each page's canonical address, Open Graph and X card tags and JSON-LD from
 that page's own `<title>` and description, then writes `robots.txt`, `sitemap.xml` and `llms.txt`
 from the same list of pages. A new entry in `PAGES` needs only a title and a description.
@@ -121,7 +124,7 @@ The Worker claims `dev.cinnabar.gg` as a custom domain on the Cloudflare zone, s
 
 The `website` GitHub environment supplies the `CLOUDFLARE_API_TOKEN` secret and
 `CLOUDFLARE_ACCOUNT_ID` variable. `wrangler.jsonc` identifies the existing Worker
-and account, serves `dist/` without a Worker script, and disables request logs.
+and account, serves `dist/` alongside the profile Worker, and disables request logs.
 The input-update workflow needs Actions permission to create pull requests and
 dispatch the Website workflow, because token-created PRs do not trigger CI.
 
@@ -255,11 +258,11 @@ use the arrow, Home and End keys.
 
 `/@handle` shows a player's public profile and `/profile/` is the signed-in player's editor. Both are the page built from
 `profile.html.in`: `REWRITES` in `render.py` writes the `_redirects` rules that serve it at every handle. That file configures
-Cloudflare and is never served, so the deploy checks skip it. The page is `noindex` and link previews are generic, because the
-static build knows no handles.
+Cloudflare and is never served, so the deploy checks skip it. The page is `noindex`. Hidden and unavailable
+profiles keep the generic preview.
 
 - `profile.js` runs the page, `profile-view.js` draws a profile and its original pixel banners, and `cosmetic-viewer.js`
-  draws catalog cosmetics on a plain figure. Cinnabar stores no skins, so none is shown.
+  draws catalog cosmetics on a plain figure. Link previews use the public skin when available.
 - The API's `GET /v1/me/profile` supplies the editor's choices and limits. A new banner, colour or badge also needs artwork or a
   label in `profile-view.js`; until then a banner or colour falls back to the first one and a badge is left out.
 - Bios and names are only ever added as text nodes.

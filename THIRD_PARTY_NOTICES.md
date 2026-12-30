@@ -13,3 +13,6 @@ Wasm comes from the pinned package; no uploaded mod code is bundled into the sit
 esbuild (MIT) is a build-time dependency and LinkeDOM (ISC) is a test-time dependency;
 neither is shipped as application code. Exact versions and integrity hashes are
 recorded in package-lock.json.
+
+The profile card glyphs come from [Archivo](assets/fonts/archivo-LICENSE.txt) (© 2020 The Archivo Project Authors)
+and [Silkscreen](assets/fonts/silkscreen-LICENSE.txt) (© 2001 The Silkscreen Project Authors), both under the SIL Open Font License 1.1.

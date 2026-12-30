@@ -1,4 +1,4 @@
-import { accent, awards, BADGES, publicFetch, renderCard } from './profile-og.mjs';
+import { accent, awards, BADGES, publicFetch, readLimited, renderCard } from './profile-og.mjs';
 
 const configurations = new WeakMap();
 
@@ -22,7 +22,7 @@ async function lookup(assets, url, handle) {
     if (!api) return;
     const response = await publicFetch(api + '/profiles/' + handle, 3000);
     if (response.status !== 200) return;
-    const profile = await response.json();
+    const profile = JSON.parse(new TextDecoder().decode(await readLimited(response.body, 64 * 1024)));
     if (typeof profile?.handle === 'string' && /^[A-Za-z0-9_]{3,16}$/.test(profile.handle)) {
       return { profile, apiOrigin: new URL(api).origin };
     }

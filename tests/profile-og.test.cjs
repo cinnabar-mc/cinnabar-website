@@ -125,6 +125,7 @@ for (const [name, reply, config] of [
   ['redirected', () => Response.redirect('https://other.example/', 302)],
   ['private', () => new Response('private', { status: 403 })],
   ['unavailable', () => new Response('failure', { status: 503 })],
+  ['oversized JSON', () => Response.json({ ...PUBLIC, bio: 'x'.repeat(64 * 1024) })],
   ['malformed', () => new Response('{')],
   ['missing handle', () => Response.json({ bio: 'private' })],
   ['invalid handle', () => Response.json({ handle: 42 })],
@@ -189,7 +190,7 @@ async function card(response) {
   assert.deepEqual([format, width, height], ['png', 1200, 630]);
   const raw = await image.removeAlpha().raw().toBuffer();
   const pixel = (x, y) => raw.readUIntBE((y * width + x) * 3, 3);
-  return { bytes, pixel, face: (x, y) => pixel(876 + x, 132 + y) };
+  return { bytes, pixel, face: (x, y) => pixel(910 + x, 176 + y) };
 }
 
 for (const [name, width, height, opaque, indexed] of [
@@ -205,24 +206,41 @@ for (const [name, width, height, opaque, indexed] of [
   assert.equal(calls[1].init.credentials, 'omit');
   assert.ok(calls[1].init.signal instanceof AbortSignal);
   assert.equal(pixel(0, 0), 0xc850e8);
-  assert.equal(face(0, 0), opaque ? 0x0b0708 : 0xdeadbe);
-  assert.equal(face(width === 128 ? 15 : 31, 0), opaque ? 0x0b0708 : 0xdeadbe);
-  assert.equal(face(width === 128 ? 16 : 32, 0), 0x0b0708);
-  assert.equal(face(128, 128), width === 128 ? 0x080856 : 0x123456);
-  assert.equal(face(239, 239), width === 128 ? 0x0f0f56 : 0x123456);
-  assert.equal(face(240, 239), 0x0b0708);
+  const scale = width === 128 ? 14 : 28;
+  assert.equal(face(0, 0), opaque ? 0x123456 : 0xdeadbe);
+  assert.equal(face(scale - 1, 0), opaque ? 0x123456 : 0xdeadbe);
+  assert.equal(face(scale, 0), width === 128 ? 0x010056 : 0x123456);
+  assert.equal(face(112, 112), width === 128 ? 0x080856 : 0x123456);
+  assert.equal(face(223, 223), width === 128 ? 0x0f0f56 : 0x123456);
+  assert.equal(face(224, 223), 0x0b0708);
+  assert.equal(face(231, 223), 0x0b0708);
+  assert.equal(face(232, 223), 0x4c3c39);
 });
+
+/** Frame test PNG chunks independently with Node's checksum implementation. */
+function chunk(tag, body) {
+  const bytes = Buffer.alloc(body.length + 12);
+  bytes.writeUInt32BE(body.length);
+  bytes.write(tag, 4);
+  body.copy(bytes, 8);
+  bytes.writeUInt32BE(crc32(bytes.subarray(4, -4)), body.length + 8);
+  return bytes;
+}
+
+/** Give deliberately invalid data correct framing so the decoder reaches the intended check. */
+function skinPng(type, lines, width = 64, height = 32, palette) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = type;
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header),
+    ...(palette ? [chunk('PLTE', palette)] : []),
+    chunk('IDAT', deflateSync(lines)), chunk('IEND', Buffer.alloc(0))]);
+}
 
 /** Build greyscale and RGB scanlines with known predictor bytes, cycling all five PNG filters. */
 function filteredSkin(type) {
-  function chunk(tag, body) {
-    const bytes = Buffer.alloc(body.length + 12);
-    bytes.writeUInt32BE(body.length);
-    bytes.write(tag, 4);
-    body.copy(bytes, 8);
-    bytes.writeUInt32BE(crc32(bytes.subarray(4, -4)), body.length + 8);
-    return bytes;
-  }
   const color = { 0: [99], 2: [99, 20, 80], 4: [99, 255] }[type];
   const lines = [];
   for (let y = 0; y < 32; y++) {
@@ -234,9 +252,7 @@ function filteredSkin(type) {
     }
     lines.push(...line);
   }
-  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'),
-    chunk('IHDR', Buffer.from([0, 0, 0, 64, 0, 0, 0, 32, 8, type, 0, 0, 0])),
-    chunk('IDAT', deflateSync(Buffer.from(lines))), chunk('IEND', Buffer.alloc(0))]);
+  return skinPng(type, Buffer.from(lines));
 }
 
 test('grayscale, RGB and grayscale-alpha decode each scanline filter', async t => {
@@ -272,6 +288,27 @@ test('missing, unsafe, corrupt and oversized skins keep the deterministic theme 
   }
 });
 
+test('excess inflation, impossible dimensions, bad CRC and short palettes fall back to the portrait', async t => {
+  let skin, payload;
+  const { request } = site(t, url => url.endsWith(SKIN) ? new Response(payload)
+    : Response.json({ ...PUBLIC, skin }));
+  const image = async () => Buffer.from(await (await request('/@River_31/og.png')).arrayBuffer());
+  const fallback = await image();
+  skin = { url: SKIN };
+  const grey = Buffer.alloc(65 * 32);
+  const badCrc = skinPng(0, grey);
+  badCrc[32] ^= 1;
+  for (const [name, value] of [
+    ['zlib bomb', skinPng(0, Buffer.alloc(1024 * 1024))],
+    ['huge IHDR', skinPng(0, grey, 60000, 60000)],
+    ['bad IHDR checksum', badCrc],
+    ['two-byte PLTE', skinPng(3, grey, 64, 32, Buffer.from([100, 50]))],
+  ]) {
+    payload = value;
+    assert.deepEqual(await image(), fallback, name);
+  }
+});
+
 test('a runtime without redirect:error requests manual handling and rejects redirected skins', async t => {
   const { renderCard } = await import('../profile-og.mjs?manual');
   const NativeRequest = Request;
@@ -286,16 +323,36 @@ test('a runtime without redirect:error requests manual handling and rejects redi
   assert.equal(fetch.mock.calls[0].arguments[1].redirect, 'manual');
 });
 
-test('each scene fits the longest name with both marks and a second row of badges', async t => {
+test('each scene fits the widest handle, both marks and a single row of five badges', async t => {
   let banner;
   const { request } = site(t, () => Response.json({ ...PUBLIC, banner, handle: 'WWWWWWWWWWWWWWWW' }));
   const images = new Set();
   for (banner of ['ridge', 'crystals', 'stars', 'waves']) {
     const { bytes, pixel } = await card(await request('/@WWWWWWWWWWWWWWWW/og.png'));
     images.add(crc32(bytes));
-    assert.equal(pixel(856, 342), 0x4c3c39);
-    assert.equal(pixel(48, 544), 0x539bae);
-    assert.equal(pixel(48, 576), 0x2e2423);
+    assert.equal(pixel(900, 342), 0x4c3c39);
+    const line = Array.from({ length: 900 }, (_, x) => pixel(x, 350));
+    assert.ok(line.includes(0xc850e8) && line.includes(0xffc62e));
+    assert.ok(line.slice(-40).every(color => color === 0x0b0708));
+    const chips = Array.from({ length: 1200 }, (_, x) => pixel(x, 526));
+    assert.equal(chips.filter((color, x) => color === 0x2e2423 && chips[x - 1] !== color).length, 5);
+    assert.ok(chips.slice(-56).every(color => color === 0x0b0708));
+    assert.equal(pixel(56, 610), 0x0b0708);
   }
   assert.equal(images.size, 4);
+});
+
+test('a hidden date leaves just the link below a centered, antialiased name without badges', async t => {
+  let since;
+  const { request } = site(t, () => Response.json({ handle: 'cqdet', member_since: since }));
+  const image = async () => card(await request('/@cqdet/og.png'));
+  const { pixel } = await image();
+  const row = y => Array.from({ length: 800 }, (_, x) => pixel(x, y));
+  assert.ok(new Set(row(410)).size > 6);
+  assert.ok(row(500).includes(0xab9d93));
+  assert.ok(row(500).slice(320).every(color => color === 0x0b0708));
+  assert.ok(row(558).every(color => color === 0x0b0708));
+  since = '2026-12-17';
+  const dated = await image();
+  assert.ok(Array.from({ length: 250 }, (_, x) => dated.pixel(320 + x, 500)).includes(0xab9d93));
 });

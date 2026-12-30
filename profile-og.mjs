@@ -1,3 +1,5 @@
+import fontData from './profile-og-font.mjs';
+
 // The profile viewer's five-tone landscapes, marks and fallback portrait on an integer grid.
 const GROUND = 0x0b0708, INK = 0xf6eee7, QUIET = 0xab9d93, LINE = 0x2e2423;
 const THEMES = {
@@ -51,12 +53,12 @@ function chunk(type, data) {
   return bytes;
 }
 
-/** Stop reading when either the compressed or inflated byte budget is exceeded. */
-async function readLimited(stream, limit) {
+/** Cancel a response or decompression stream if it exceeds its byte budget. */
+export async function readLimited(stream, limit) {
   const bytes = new Uint8Array(limit);
   let length = 0;
   for await (const piece of stream) {
-    if (length + piece.length > limit) throw new Error('Oversized skin');
+    if (length + piece.length > limit) throw new Error('Oversized response');
     bytes.set(piece, length);
     length += piece.length;
   }
@@ -69,7 +71,7 @@ function paeth(a, b, c) {
   return x <= y && x <= z ? a : y <= z ? b : c;
 }
 
-/** Decode supported skin sizes and return an RGBA sampler for the two face layers. */
+/** Decode supported skin sizes and composite the face before painting the card. */
 async function decode(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   if (!signature.every((value, i) => bytes[i] === value)) throw new Error('Invalid PNG');
@@ -89,8 +91,10 @@ async function decode(bytes) {
       channels = [1, 0, 3, 1, 2, 0, 4][type];
       if (!((width === 64 && (height === 32 || height === 64)) || (width === 128 && height === 128))
         || body[8] !== 8 || !channels || body[10] || body[11] || body[12]) throw new Error('Unsupported skin');
-    } else if (tag === 'PLTE') palette = body;
-    else if (tag === 'tRNS') alpha = body;
+    } else if (tag === 'PLTE') {
+      if (!length || length % 3 || length > 768) throw new Error('Invalid PNG palette');
+      palette = body;
+    } else if (tag === 'tRNS') alpha = body;
     else if (tag === 'IDAT') data.push(body);
     else if (tag === 'IEND') { end = length === 0; break; }
     else if (tag[0] === tag[0].toUpperCase()) throw new Error('Unknown critical PNG chunk');
@@ -128,7 +132,16 @@ async function decode(bytes) {
   for (let y = 0; !hat && y < 16; y++) {
     for (let x = 32; x < 64; x++) if (pixel(x, y)[3] < 255) { hat = true; break; }
   }
-  return { pixel, hat, face: width / 8 };
+  const face = width / 8, colors = [], layers = hat ? [1, 5] : [1];
+  for (let y = 0; y < face; y++) for (let x = 0; x < face; x++) {
+    let rgb = GROUND;
+    for (const layer of layers) {
+      const [r, g, b, a] = pixel(layer * face + x, face + y);
+      if (a) rgb = mix(rgb, (r << 16) | (g << 8) | b, a / 255);
+    }
+    colors.push(rgb);
+  }
+  return { face, colors };
 }
 
 let redirect;
@@ -146,17 +159,6 @@ async function skinFace(path, origin) {
   if (typeof path !== 'string' || !/^\/v1\/profiles\/skins\/[a-f0-9]{64}$/.test(path)) return;
   const response = await publicFetch(new URL(path, origin), 2000);
   if (response.status === 200) return decode(await readLimited(response.body, 64 * 1024));
-}
-
-/** Draw the base at 112 and the outer layer at 128, both centred on whole pixels. */
-function drawSkin(box, { pixel, hat, face }) {
-  for (const outer of hat ? [false, true] : [false]) {
-    const scale = (outer ? 128 : 112) / face, start = outer ? 0 : 8;
-    for (let y = 0; y < face; y++) for (let x = 0; x < face; x++) {
-      const [r, g, b, a] = pixel((outer ? 5 : 1) * face + x, face + y);
-      if (a) box(start + x * scale, start + y * scale, scale, scale, (r << 16) | (g << 8) | b, a);
-    }
-  }
 }
 
 const WIDTH = 320, HEIGHT = 72;
@@ -269,26 +271,6 @@ function portrait(paint, handle, tones) {
   paint(7, 12, 2, 1, shade); paint(6, 14, 4, 1, shade);
 }
 
-// Original bitmap lettering. Each byte is one column, with the top pixel in bit zero.
-const GLYPHS = {
-  A: '7e0909097e', B: '7f49494936', C: '3e41414122', D: '7f4141413e', E: '7f49494941',
-  F: '7f09090901', G: '3e4149497a', H: '7f0808087f', I: '417f41', J: '2040413f01',
-  K: '7f08142241', L: '7f40404040', M: '7f020c027f', N: '7f0408107f', O: '3e4141413e',
-  P: '7f09090906', Q: '3e4151215e', R: '7f09192946', S: '2649494932', T: '01017f0101',
-  U: '3f4040403f', V: '1f2040201f', W: '7f2018207f', X: '6314081463', Y: '0304780403', Z: '6151494543',
-  a: '2054545478', b: '7f48444438', c: '3844444420', d: '384444487f', e: '3854545418',
-  f: '087e0901', g: '18a4a4a47c', h: '7f08040478', i: '447d40', j: '4080847d',
-  k: '7f102844', l: '417f40', m: '7c04780478', n: '7c08040478', o: '3844444438',
-  p: 'fc24242418', q: '18242424fc', r: '7c080404', s: '4854545420', t: '043f4440',
-  u: '3c4040207c', v: '1c2040201c', w: '3c4030403c', x: '4428102844', y: '1ca0a0a07c', z: '4464544c44',
-  0: '3e5149453e', 1: '427f40', 2: '4261514946', 3: '2241494936', 4: '1814127f10',
-  5: '2745454539', 6: '3e49494932', 7: '0171090503', 8: '3649494936', 9: '264949493e',
-  '@': '3e415d555d511e', '.': '6060', '/': '6010080403', '_': '4040404040', ' ': '000000',
-};
-const letters = Object.fromEntries(Object.entries(GLYPHS).map(([key, glyph]) =>
-  [key, glyph.match(/../g).map(byte => parseInt(byte, 16))]));
-const measure = text => [...text].reduce((width, c) => width + letters[c].length + 1, -1);
-
 const DIAMOND = ['...1...', '..121..', '.11221.', '1222223', '.33233.', '..333..', '...3...'];
 const EMBLEMS = {
   developer: [[0xcd5340, INK], [
@@ -310,7 +292,10 @@ const EMBLEMS = {
   ]],
 };
 
-/** Small palettes use indexed PNG. Detailed HD skins can require true colour. */
+// Each row starts with PNG filter zero. Keep indices wide enough for detailed HD skins.
+const STRIDE = 1200 + 1;
+
+/** Encode the canvas directly as indices, expanding to RGB only for large palettes. */
 async function encode(pixels, colors) {
   const indexed = colors.length <= 256;
   const header = new Uint8Array(13), dimensions = new DataView(header.buffer);
@@ -318,117 +303,155 @@ async function encode(pixels, colors) {
   dimensions.setUint32(4, 630);
   header[8] = 8;
   header[9] = indexed ? 3 : 2;
-  const stride = 1200 * (indexed ? 1 : 3) + 1, rows = new Uint8Array(stride * 630);
-  for (let y = 0; y < 315; y++) {
-    const row = y * 2 * stride;
-    let p = row + 1;
-    for (let x = 0; x < 600; x++) {
-      const index = pixels[y * 600 + x];
-      if (indexed) rows[p++] = rows[p++] = index;
-      else {
-        const rgb = colors[index];
-        for (let i = 0; i < 2; i++) {
-          rows[p++] = rgb >> 16; rows[p++] = rgb >> 8; rows[p++] = rgb;
-        }
+  const parts = [signature, chunk('IHDR', header)];
+  let rows;
+  if (indexed) {
+    rows = new Uint8Array(pixels);
+    parts.push(chunk('PLTE', new Uint8Array(colors.flatMap(rgb => [rgb >> 16, rgb >> 8, rgb]))));
+  } else {
+    rows = new Uint8Array((1200 * 3 + 1) * 630);
+    let p = 0;
+    for (let y = 0; y < 630; y++) {
+      p++;
+      for (let x = 1; x < STRIDE; x++) {
+        const rgb = colors[pixels[y * STRIDE + x]];
+        rows[p++] = rgb >> 16; rows[p++] = rgb >> 8; rows[p++] = rgb;
       }
     }
-    rows.copyWithin(row + stride, row, row + stride);
   }
-  const parts = [signature, chunk('IHDR', header)];
-  if (indexed) parts.push(chunk('PLTE', new Uint8Array(colors.flatMap(rgb => [rgb >> 16, rgb >> 8, rgb]))));
   const stream = new Blob([rows]).stream().pipeThrough(new CompressionStream('deflate'));
   parts.push(chunk('IDAT', new Uint8Array(await new Response(stream).arrayBuffer())), chunk('IEND', new Uint8Array()));
   return new Uint8Array(await new Blob(parts).arrayBuffer());
 }
 
-/** Paint the profile in whole logical pixels before encoding at double resolution. */
+let atlas;
+/** Cache only completed data so concurrent Worker requests own their own streams. */
+async function fonts() {
+  if (atlas) return atlas;
+  const packed = Uint8Array.from(atob(fontData), c => c.charCodeAt(0));
+  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  const end = bytes.indexOf(10);
+  const metrics = JSON.parse(new TextDecoder().decode(bytes.subarray(0, end)));
+  atlas = { ...metrics, coverage: bytes.subarray(end + 1) };
+  return atlas;
+}
+
+/** Keep fractional advances and pair adjustments until a glyph reaches the pixel grid. */
+function layout(font, text, paint, scale = 1) {
+  const step = scale * font.size / font.units;
+  let pen = 0, previous = '';
+  for (const c of text) {
+    pen += font.pairs[previous + c] ?? 0;
+    const glyph = font.glyphs[c];
+    paint?.(glyph, Math.round(pen * step), c);
+    pen += glyph[0];
+    previous = c;
+  }
+  return Math.round(pen * step);
+}
+
+/** Omit the date and its separator together when membership is hidden. */
+function metadata({ handle, member_since: since }) {
+  const link = 'cinnabar.gg/@' + handle;
+  if (typeof since !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(since)) return link;
+  const date = new Date(since + 'T00:00:00Z');
+  if (!Number.isFinite(date.getTime())) return link;
+  const month = date.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return 'Member since ' + month + '  ·  ' + link;
+}
+
+/** Paint on the final 1200×630 grid, keeping the landscape and portrait pixel-aligned. */
 export async function renderCard(profile, apiOrigin) {
-  const pixels = new Uint16Array(600 * 315), palette = new Map([[GROUND, 0]]), colors = [GROUND];
+  const [font, skin] = await Promise.all([fonts(), skinFace(profile.skin?.url, apiOrigin).catch(() => null)]);
+  const pixels = new Uint16Array(STRIDE * 630), palette = new Map([[GROUND, 0]]), colors = [GROUND];
   const base = parseInt(theme(profile.color).slice(1), 16);
   const tones = [.13, .37, .67, 1, 1.68].map(t => t <= 1 ? mix(GROUND, base, t) : mix(base, INK, t - 1));
   const badges = awards(profile);
 
-  /** Intern flat fills and clip landscape features that cross the canvas edge. */
-  function box(x, y, w, h, rgb, alpha = 255) {
-    const left = Math.max(0, x), right = Math.min(600, x + w);
-    if (left >= right) return;
-    if (alpha !== 255) {
-      for (let j = y; j < y + h; j++) for (let i = left; i < right; i++) {
-        box(i, j, 1, 1, mix(colors[pixels[j * 600 + i]], rgb, alpha / 255));
-      }
-      return;
-    }
+  /** Reuse flat colors and the intermediate shades of each text run. */
+  function index(rgb) {
     if (!palette.has(rgb)) palette.set(rgb, colors.push(rgb) - 1);
-    const index = palette.get(rgb);
-    for (let j = Math.max(0, y); j < Math.min(315, y + h); j++) pixels.fill(index, j * 600 + left, j * 600 + right);
+    return palette.get(rgb);
   }
 
-  function label(text, x, y, size, color) {
-    for (const c of text) {
-      for (const column of letters[c]) {
-        for (let j = 0; j < 8; j++) if (column & (1 << j)) box(x, y + j * size, size, size, color);
-        x += size;
-      }
-      x += size;
+  /** Clip landscape features crossing the canvas edge. */
+  function box(x, y, w, h, rgb) {
+    const left = Math.max(0, x), right = Math.min(1200, x + w);
+    if (left >= right) return;
+    const fill = index(rgb);
+    for (let j = Math.max(0, y); j < Math.min(630, y + h); j++) {
+      const row = j * STRIDE + 1;
+      pixels.fill(fill, row + left, row + right);
     }
   }
 
+  /** Composite glyph coverage against the flat surface beneath each line. */
+  function label(face, text, x, baseline, color, background = GROUND, tint = color) {
+    const ramp = rgb => Array.from({ length: 16 }, (_, i) => index(mix(background, rgb, i / 15)));
+    const normal = ramp(color), prefix = tint === color ? normal : ramp(tint);
+    return layout(face, text, ([, dx, dy, w, h, offset], left, c) => {
+      const shades = c === '@' ? prefix : normal;
+      for (let j = 0; j < h; j++) {
+        let pos = (baseline + dy + j) * STRIDE + 1 + x + left + dx;
+        for (let i = 0; i < w; i++, pos++) {
+          const alpha = font.coverage[offset++];
+          if (alpha) pixels[pos] = shades[alpha];
+        }
+      }
+    });
+  }
+
+  /** Scale the site's small indexed marks by whole pixels. */
   function icon(x, y, size, ramp, rows) {
     rows.forEach((row, j) => [...row].forEach((pixel, i) => {
       if (pixel !== '.') box(x + i * size, y + j * size, size, size, ramp[pixel - 1]);
     }));
   }
 
-  box(0, 1, 600, 144, tones[1]);
+  box(0, 4, 1200, 252, tones[1]);
   const scene = Object.hasOwn(BANNERS, profile.banner) ? BANNERS[profile.banner] : BANNERS.ridge;
-  scene((x, y, w, h, i) => box(2 * x - 20, 1 + y * 2, w * 2, h * 2, tones[i]));
-  box(0, 0, 600, 1, parseInt(accent(profile).slice(1), 16));
-  box(0, 145, 600, 1, LINE);
-  box(20, 16, 134, 30, GROUND);
-  icon(28, 20, 3, [0xf18165, parseInt(THEMES.cinnabar.slice(1), 16), 0x88201a], DIAMOND);
-  label('CINNABAR', 57, 24, 2, INK);
+  scene((x, y, w, h, i) => box(4 * x - 40, 4 + y * 4, w * 4, h * 4, tones[i]));
+  box(0, 0, 1200, 4, parseInt(accent(profile).slice(1), 16));
+  box(0, 256, 1200, 2, tones[2]);
+  box(0, 258, 1200, 630 - 258, GROUND);
 
-  box(428, 56, 148, 148, 0x4c3c39);
-  box(429, 57, 146, 146, GROUND);
-  const faceBox = (x, y, w, h, rgb, alpha) => box(438 + x, 66 + y, w, h, rgb, alpha);
-  let skin;
-  try {
-    skin = await skinFace(profile.skin?.url, apiOrigin);
-    if (skin) drawSkin(faceBox, skin);
-  } catch { skin = null; }
-  if (!skin) {
-    portrait((x, y, w, h, rgb) => faceBox(x * 8, y * 8, w * 8, h * 8, rgb), profile.handle, tones);
+  box(56, 36, 300, 60, GROUND);
+  icon(72, 52, 4, [0xf18165, parseInt(THEMES.cinnabar.slice(1), 16), 0x88201a], DIAMOND);
+  layout(font.brand, 'CINNABAR', ([, dx, dy, w, h, offset], left) => {
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      if (font.coverage[offset++]) box(116 + left + 2 * (dx + i), 76 + 2 * (dy + j), 2, 2, INK);
+    }
+  }, 2);
+
+  box(900, 166, 244, 244, 0x4c3c39);
+  box(902, 168, 240, 240, GROUND);
+  const faceBox = (x, y, w, h, rgb) => box(910 + x, 176 + y, w, h, rgb);
+  if (skin) {
+    const scale = 224 / skin.face;
+    skin.colors.forEach((rgb, i) => faceBox(i % skin.face * scale, Math.floor(i / skin.face) * scale, scale, scale, rgb));
+  } else {
+    portrait((x, y, w, h, rgb) => faceBox(x * 14, y * 14, w * 14, h * 14, rgb), profile.handle, tones);
   }
 
   const marks = badges.filter(key => Object.hasOwn(MARKS, key));
-  const units = measure('@' + profile.handle);
-  const size = Math.min(5, Math.floor((388 - 34 * marks.length) / units));
-  const top = 176 - Math.floor(size * 3.5);
-  label('@', 24, top, size, base);
-  label(profile.handle, 24 + 8 * size, top, size, INK);
-  marks.forEach((key, i) => icon(36 + units * size + i * 30, 165, 3, MARKS[key], DIAMOND));
+  const name = '@' + profile.handle, available = 900 - 56 - 40 - marks.length * 56;
+  const face = profile.handle.length <= 10 && layout(font.hero, name) <= available ? font.hero
+    : layout(font.compact, name) <= available ? font.compact : font.narrow;
+  const center = badges.length ? 350 : 410;
+  const width = label(face, name, 56, center + Math.round(face.size * .31), INK, GROUND, mix(base, INK, .6));
+  marks.forEach((key, i) => icon(76 + width + i * 56, center - 21, 6, MARKS[key], DIAMOND));
+  label(font.body, metadata(profile), 56, center + 96, QUIET);
 
-  if (typeof profile.member_since === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(profile.member_since)) {
-    const date = new Date(profile.member_since + 'T00:00:00Z');
-    if (Number.isFinite(date.getTime())) {
-      const month = date.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-      label('Member since ' + month, 24, 201, 2, QUIET);
-    }
-  }
-  box(24, 224, 552, 1, LINE);
-  let x = 24, y = 231;
+  let x = 56;
   for (const key of badges) {
-    const width = 31 + measure(BADGES[key]) * 2;
-    if (x + width > 576) { x = 24; y += 28; }
-    icon(x, y + (key === 'partner' ? 1 : 0), key === 'partner' ? 3 : 2, ...EMBLEMS[key]);
-    label(BADGES[key], x + 31, y + 5, 2, 0xd8ccc3);
-    x += width + 24;
+    const width = 78 + layout(font.body, BADGES[key]);
+    box(x, 526, width, 64, LINE);
+    box(x + 2, 528, width - 4, 60, 0x151011);
+    const partner = key === 'partner';
+    icon(x + 22 + (partner ? 1 : 0), partner ? 548 : 546, partner ? 3 : 2, ...EMBLEMS[key]);
+    label(font.body, BADGES[key], x + 56, 566, 0xd8ccc3, 0x151011);
+    x += width + 16;
   }
-
-  box(0, 288, 600, 1, LINE);
-  box(0, 289, 600, 26, 0x151011);
-  tones.forEach((rgb, i) => box(24 + i * 10, 298, 8, 8, rgb));
-  const link = 'cinnabar.gg/@' + profile.handle;
-  label(link, 576 - measure(link) * 2, 294, 2, QUIET);
   return encode(pixels, colors);
 }
