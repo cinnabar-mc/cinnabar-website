@@ -190,19 +190,49 @@ test('a public profile shows its facts as text and skips what this page does not
   assert.equal(p.document.title, '@Digger · Cinnabar');
 });
 
-test('a painted portrait and both identity marks leave the handle and bio as plain text', async () => {
+test('earned roles use the same seven-pixel gems beside the handle and in the badge list', async () => {
   const badges = ['partner', 'contributor', 'developer', 'verified_creator', 'early_adopter'];
-  const p = await page('/@Digger', liveApi({ 'GET /profiles/Digger': ok({ ...PUBLIC, badges }) }), { paint: true });
-  const { document } = p;
+  const { document } = await page('/@Digger', liveApi({ 'GET /profiles/Digger': ok({ ...PUBLIC, badges }) }));
   assert.equal(document.querySelector('h1').textContent, '@Digger');
   assert.equal(document.querySelector('#app img'), null);
-  const marks = document.querySelectorAll('.profile-name-row .profile-marks svg');
-  assert.equal(marks.length, 2);
-  for (const mark of marks) assert.equal(mark.getAttribute('viewBox'), '0 0 7 7');
-  assert.deepEqual([...document.querySelectorAll('.profile-badges strong')].map(el => el.textContent),
-    ['Partner', 'Contributor', 'Developer', 'Verified creator', 'Early adopter']);
-  assert.match(p.text(), /Official Cinnabar creator partner/);
-  assert.equal(document.querySelectorAll('.profile-badges svg[aria-hidden="true"][shape-rendering="crispEdges"]').length, 5);
+  const gem = ['...1...', '..121..', '.12111.', '1211111', '.11113.', '..133..', '...3...'];
+  const ember = ['...1...', '..131..', '.13332.', '1334332', '.23332.', '..232..', '...2...'];
+  const roles = [
+    ['Maintainer', 'Maintains Cinnabar', ember, ['FF6254', 'BA1E18', '0E0506', 'E3382C']],
+    ['Partner', 'Official Cinnabar creator partner', gem, ['C850E8', 'F5BAFF', '801E9E']],
+    ['Contributor', 'Helped build Cinnabar', gem, ['FFC62E', 'FFF6CF', 'B06F0C']],
+    ['Early adopter', 'Joined Cinnabar before 2027', gem, ['3CE0E8', 'C8FFFF', '127B8E']],
+  ];
+  const marks = document.querySelectorAll('.profile-name-row .profile-marks [title]');
+  const awards = document.querySelectorAll('.profile-badges li');
+  assert.equal(marks.length, roles.length);
+  assert.equal(awards.length, roles.length);
+  for (const [i, [name, description, grid, colors]] of roles.entries()) {
+    assert.equal(marks[i].title, name);
+    assert.equal(awards[i].querySelector('strong').textContent, name);
+    assert.equal(awards[i].querySelector('span').textContent, description);
+    const expected = [...grid.join('')].map(cell => cell === '.' ? '00000000' : colors[cell - 1] + 'FF').join('');
+    for (const entry of [marks[i], awards[i]]) {
+      const svg = entry.querySelector('svg[aria-hidden="true"][shape-rendering="crispEdges"]');
+      assert.equal(svg.getAttribute('viewBox'), '0 0 7 7');
+      const pixels = await sharp(Buffer.from(svg.outerHTML)).ensureAlpha().raw().toBuffer();
+      assert.deepEqual(pixels, Buffer.from(expected, 'hex'), name);
+    }
+  }
+});
+
+test('either creator badge alone earns the Partner gem', async () => {
+  for (const key of ['verified_creator', 'partner']) {
+    const profile = { ...PUBLIC, badges: [key] };
+    const { document } = await page('/@Digger', liveApi({ 'GET /profiles/Digger': ok(profile) }));
+    assert.equal(document.querySelector('.profile-marks [title]').title, 'Partner');
+    assert.equal(document.querySelector('.profile-badges strong').textContent, 'Partner');
+  }
+});
+
+test('a painted portrait is stable for the same handle and uses the profile theme', async () => {
+  const p = await page('/@Digger', liveApi({ 'GET /profiles/Digger': ok(PUBLIC) }), { paint: true });
+  const { document } = p;
   const face = document.querySelector('canvas.profile-avatar[aria-hidden="true"]');
   assert.equal(face.getAttribute('width'), '16');
   assert.equal(face.getAttribute('height'), '16');

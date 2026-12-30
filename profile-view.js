@@ -2,12 +2,13 @@
   'use strict';
   const { h, button } = window.CinnabarPage;
   const COLORS = ['cinnabar', 'amber', 'moss', 'tide', 'dusk', 'slate'];
+  const GEM = ['...1...', '..121..', '.12111.', '1211111', '.11113.', '..133..', '...3...'];
+  const EMBER = ['...1...', '..131..', '.13332.', '1334332', '.23332.', '..232..', '...2...'];
   const BADGES = {
-    developer: ['Developer', 'Works on Cinnabar'],
-    partner: ['Partner', 'Official Cinnabar creator partner'],
-    contributor: ['Contributor', 'Helped build Cinnabar'],
-    verified_creator: ['Verified creator', 'Has a reviewed mod in the marketplace'],
-    early_adopter: ['Early adopter', 'Joined Cinnabar before 2027'],
+    developer: { name: 'Maintainer', description: 'Maintains Cinnabar', grid: EMBER, colors: ['#FF6254', '#BA1E18', '#0E0506', '#E3382C'] },
+    partner: { name: 'Partner', description: 'Official Cinnabar creator partner', colors: ['#C850E8', '#F5BAFF', '#801E9E'] },
+    contributor: { name: 'Contributor', description: 'Helped build Cinnabar', colors: ['#FFC62E', '#FFF6CF', '#B06F0C'] },
+    early_adopter: { name: 'Early adopter', description: 'Joined Cinnabar before 2027', colors: ['#3CE0E8', '#C8FFFF', '#127B8E'] },
   };
   const WIDTH = 320, HEIGHT = 72;
 
@@ -162,17 +163,19 @@
     } finally { bitmap.close(); }
   }
 
-  const ORCHID = ['#F5BAFF', '#C850E8', '#801E9E'];
-  const GOLD = ['#FFF6CF', '#FFC62E', '#B06F0C'];
-  const MARKS = { partner: ORCHID, contributor: GOLD };
-
-  /** Solid pixel paths drawn only from the local emblem definitions. */
-  function icon(size, colors, paths) {
+  /** Group the opaque pixels into one SVG path per palette colour. */
+  function gem({ grid = GEM, colors }) {
     const element = name => document.createElementNS('http://www.w3.org/2000/svg', name);
     const svg = element('svg');
-    svg.setAttribute('viewBox', '0 0 ' + size + ' ' + size);
+    svg.setAttribute('viewBox', '0 0 7 7');
     svg.setAttribute('shape-rendering', 'crispEdges');
     svg.setAttribute('aria-hidden', 'true');
+    const paths = colors.map(() => '');
+    for (const [y, row] of grid.entries()) {
+      for (let x = 0; x < row.length; x++) {
+        if (row[x] !== '.') paths[row[x] - 1] += `M${x} ${y}h1v1h-1z`;
+      }
+    }
     paths.forEach((d, index) => {
       const path = element('path');
       path.setAttribute('d', d);
@@ -181,27 +184,6 @@
     });
     return svg;
   }
-
-  /** Seven-pixel identity marks share the facets of their matching badges. */
-  function diamond(colors) {
-    return icon(7, colors, ['M3 0h1v1h1v1h1v1h1v1H0V3h1V2h1V1h1z',
-      'M3 1h1v1h1v1h1v1H5v1H4v1H3V5H2V4H1V3h2z', 'M6 3h1v1H6v1H5v1H4v1H3V6H2V5H1V4h2v1h1V4h2z']);
-  }
-
-  const EMBLEMS = {
-    developer: () => icon(12, ['var(--red-line)', 'var(--ink)'], [
-      'M0 1h12v10H0z M1 3v7h10V3z', 'M2 4h1v1h1v1h1v1H4v1H3v1H2V8h1V7h1V6H3V5H2z M6 8h4v1H6z']),
-    partner: () => diamond(ORCHID),
-    contributor: () => icon(12, GOLD, ['M2 2h6v1H2z M1 3h1v2H1z M8 3h1v1H8z',
-      'M2 3h6v1h1v1h1v2h1v2H9V7H8V6H7V5H5v1H3V5H2z',
-      'M1 10h1V9h1V8h1V7h1V6h1V5h1v2H6v1H5v1H4v1H3v1H1z']),
-    verified_creator: () => icon(12, ['#539bae', '#d8fbff'], [
-      'M4 0h4v1h2v1h1v2h1v4h-1v2h-1v1H8v1H4v-1H2v-1H1V8H0V4h1V2h1V1h2z',
-      'M2 5h2v1h1v1h1V6h1V5h1V4h1V3h1v3H9v1H8v1H7v1H6v1H4V9H3V8H2z']),
-    early_adopter: () => icon(12, ['#d8ccc3', '#d78363'], [
-      'M2 0h8v1H2z M2 11h8v1H2z M2 1h1v3h1v1H3V4H2z M9 1h1v3H9v1H8V4h1z M2 8h1V7h1v1H3v3H2z M8 7h1v1h1v3H9V8H8z',
-      'M4 3h4v2H7v2H5V5H4z M4 9h1V8h2v1h1v1H4z']),
-  };
 
   /** The theme class of a colour choice; an unknown one becomes the first. */
   const themeClass = color => 'theme-' + (COLORS.includes(color) ? color : COLORS[0]);
@@ -315,23 +297,24 @@
     const known = ids => (Array.isArray(ids) ? ids : []).map(id => cosmetics.items.get(id)).filter(Boolean);
     const worn = known(Object.values(profile.character || {}));
     const shown = known(profile.showcase);
-    const badges = (Array.isArray(profile.badges) ? profile.badges : []).filter(badge => Object.hasOwn(BADGES, badge));
+    const earned = new Set(Array.isArray(profile.badges) ? profile.badges : []);
+    if (earned.has('verified_creator')) earned.add('partner');
+    const badges = Object.keys(BADGES).filter(key => earned.has(key)).map(key => BADGES[key]);
     const since = month(profile.member_since);
     const banner = h('canvas', { class: 'profile-banner', 'aria-hidden': 'true' });
     const avatar = h('canvas', { class: 'profile-avatar', width: 16, height: 16, 'aria-hidden': 'true' });
-    const marks = Object.keys(MARKS).filter(key => badges.includes(key));
     const header = h('header', { class: 'profile-header' }, avatar,
       h('div', { class: 'profile-identity' },
         h('div', { class: 'profile-name-row' }, h('h1', {}, h('span', { class: 'profile-at' }, '@'), profile.handle),
-          marks.length ? h('span', { class: 'profile-marks' }, marks.map(key =>
-            h('span', { title: BADGES[key][0] }, diamond(MARKS[key])))) : null),
+          badges.length ? h('span', { class: 'profile-marks' }, badges.map(badge =>
+            h('span', { title: badge.name }, gem(badge)))) : null),
         profile.bio || !actions ? h('p', { class: 'profile-bio', dir: 'auto', hidden: !profile.bio }, profile.bio) : null,
         since ? h('p', { class: 'small muted' }, 'Cinnabar member since ', h('time', { datetime: profile.member_since }, since)) : null),
       actions);
     const wearing = worn.length || profile.skin ? stage(cosmetics.viewer, worn, profile.handle, profile.skin) : null;
     const awards = badges.length ? h('section', {}, h('h2', {}, 'Badges'),
-      h('ul', { class: 'profile-badges', 'aria-label': 'Badges' }, badges.map(key =>
-        h('li', {}, EMBLEMS[key](), h('strong', {}, BADGES[key][0]), h('span', {}, BADGES[key][1]))))) : null;
+      h('ul', { class: 'profile-badges', 'aria-label': 'Badges' }, badges.map(badge =>
+        h('li', {}, gem(badge), h('strong', {}, badge.name), h('span', {}, badge.description))))) : null;
     const showcase = shown.length ? h('section', { class: 'profile-showcase' }, h('h2', {}, 'Showcase'), h('ul', {}, shown.map(item => {
       const picture = cosmetics.viewer ? h('canvas', { width: 240, height: 200, 'aria-hidden': 'true' }) : null;
       if (picture) cosmetics.viewer.render(picture, [item], window.CinnabarCosmeticViewer.yawFor([item])).catch(() => { picture.hidden = true; });
