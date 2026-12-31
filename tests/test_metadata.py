@@ -21,10 +21,11 @@ SPEC.loader.exec_module(RENDER)
 
 ORIGIN = "https://cinnabar.gg"
 # Error pages, staff tools and shared templates stay out of search.
-UNLISTED = {"404.html", "docs/modding/404.html", "dashboard/index.html", "profile/index.html", "setup/index.html"}
+UNLISTED = {"404.html", "docs/modding/404.html", "dashboard/index.html", "profile/index.html", "setup/index.html", "clip.html"}
 # Files that repeat another page, and the address that page is indexed at.
 COPIES = {"marketplace/index.html": "/mods/", "docs/modding/introduction.html": "/docs/modding/"}
-SITE_PAGES = {"index.html": "/", "mod/index.html": "/mod/", "mods/index.html": "/mods/", "benchmarks/index.html": "/benchmarks/"}
+SITE_PAGES = {"index.html": "/", "mod/index.html": "/mod/", "mods/index.html": "/mods/", "benchmarks/index.html": "/benchmarks/",
+              "clips/index.html": "/clips/"}
 
 
 class Head(HTMLParser):
@@ -186,11 +187,11 @@ class MetadataTests(unittest.TestCase):
         preview = read(self.preview_output)
         self.assertEqual(set(preview), set(self.pages))
         for output, pages in [(self.output, self.pages), (self.preview_output, preview)]:
-            for name in ["profile/index.html", "setup/index.html"]:
+            for name in ["profile/index.html", "setup/index.html", "clip.html"]:
                 self.assertNotIn("og:url", pages[name].meta)
             for index in ["sitemap.xml", "robots.txt", "llms.txt"]:
                 text = (output / index).read_text(encoding="utf-8")
-                for route in ["/profile/", "/setup/", "/s/"]:
+                for route in ["/profile/", "/setup/", "/s/", "/clip/"]:
                     self.assertNotIn(ORIGIN + route, text)
         for name, page in [*preview.items(), *((name, self.pages[name]) for name in UNLISTED)]:
             self.assertEqual(page.meta["robots"], ["noindex, follow"], name)

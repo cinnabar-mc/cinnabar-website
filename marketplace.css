@@ -260,6 +260,23 @@ label { cursor: pointer; }
 .verdict .btn { width: 100%; margin-top: 12px; }
 .verdict textarea { display: block; width: 100%; min-height: 140px; margin: 12px 0; padding: 12px 14px; resize: vertical; }
 .review-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.clip-shell { max-width: 960px; overflow-wrap: anywhere; }
+.clip-shell .dashboard-heading { grid-template-columns: minmax(0, 1fr) auto; }
+.clip-shell .dashboard-heading > .btn { justify-self: start; }
+.clip-actions { flex-wrap: wrap; }
+.clip-shell .row:has(> input[type=checkbox]) { padding-block: 8px; }
+.clip-shell :is(input, button, select, a) { scroll-margin-block: 96px; }
+.clip-shell .feedback:not(:empty) { position: sticky; bottom: 8px; background: var(--ground); padding: 12px; border: 1px solid var(--line); }
+.clip-video { display: block; width: auto; max-width: 100%; height: auto; max-height: min(70vh, 1080px); margin-inline: auto; background: #000; }
+.clip-removal { flex: 1 1 380px; min-width: 0; }
+.clip-removal .field { margin-bottom: 12px; }
+@media (max-width: 640px) {
+  .clip-shell .dashboard-heading { grid-template-columns: minmax(0, 1fr); }
+  .clip-shell .sidebox { padding: 14px; }
+}
+.clip-list { margin: 16px 0 0; padding: 0; list-style: none; }
+.clip-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 16px 0; border-top: 1px solid var(--line); }
+.clip-row > div:first-child { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; text-align: left; }
 th, td { padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }

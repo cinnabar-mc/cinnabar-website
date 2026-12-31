@@ -44,14 +44,16 @@ BENCHMARK_SAMPLE = HERE / "assets" / "benchmarks" / "windows-rx570.synthetic.jso
 # Each page template and where it is published.
 PAGES = (("index.html.in", "index.html"), ("mod.html.in", "mod/index.html"), ("mods.html.in", "mods/index.html"),
          ("benchmarks.html.in", "benchmarks/index.html"), ("dashboard.html.in", "dashboard/index.html"),
+         ("clips.html.in", "clips/index.html"), ("clip.html.in", "clip.html"),
          ("profile.html.in", "profile/index.html"), ("setup.html.in", "setup/index.html"), ("404.html.in", "404.html"))
-# The profile and setup templates each serve many addresses.
-UNLISTED = {"404.html", "dashboard/index.html", "profile/index.html", "setup/index.html"}
+# The profile, setup and clip templates each serve many addresses.
+UNLISTED = {"404.html", "dashboard/index.html", "profile/index.html", "setup/index.html", "clip.html"}
 # Some apps escape the @ or add a slash when they turn an address into a link.
 REWRITES = (
     *((f"/{at}:handle{end}", "/profile/") for at in ("@", "%40") for end in ("", "/")),
     ("/setup/*", "/setup/"),
     ("/s/*", "/setup/"),
+    ("/clip/*", "/clip"),
 )
 
 
@@ -238,7 +240,7 @@ def build(repository, output, marketplace_backend="http"):
     shutil.copyfile(output / "mods/index.html", output / "marketplace/index.html")
     for script in ("marketplace-core.js", "marketplace-mock.js", "marketplace-http.js",
                    "marketplace-content.js", "marketplace-validation.js", "marketplace-page.js", "marketplace.js",
-                   "dashboard.js", "setup.js", "cosmetic-viewer.js", "profile-mock.js", "profile-view.js", "profile.js"):
+                   "dashboard.js", "clip.js", "clips.js", "setup.js", "cosmetic-viewer.js", "profile-mock.js", "profile-view.js", "profile.js"):
         shutil.copyfile(HERE / script, output / script)
     subprocess.run(["node", str(HERE / "build-validator.mjs"), str(output / "validator")], check=True)
     (output / "downloads.js").write_text("window.CINNABAR_DOWNLOADS = " + json.dumps(config) + ";\n")

@@ -96,7 +96,7 @@ Chapters keep their upstream titles; their descriptions are the first unbroken r
 
 - Canonical addresses are the ones Cloudflare serves without a redirect: no `.html` or `index.html`.
   `/marketplace/` and the book's `introduction` page repeat other pages and name those as canonical.
-- Error pages and every page of a `--marketplace-backend mock` build, which includes
+- Error pages, the dashboard, the clip player and every page of a `--marketplace-backend mock` build, which includes
   `dev.cinnabar.gg`, are `noindex` and carry no canonical address.
 - The JSON-LD has no version, date or rating, because the pinned inputs do not supply them.
 - `assets/og-image.jpg` is the 1200×630 image shown by link previews: a crop of `gameplay/sunset.webp`
@@ -152,6 +152,21 @@ local world, taken at 1920×1080 and saved as WebP: the Mods menu (`mods.webp`),
 (`settings.webp`), both cropped to 16:9 around the menu, and HUD Layout
 (`layout.webp`). Retake them, and update the module
 list in `mod.html.in`, when the mod's catalog or menu changes.
+
+## Clips
+
+`/clips/` lets signed-in players publish an MP4 exported from Cinnabar's replays, copy its link and delete it.
+Staff also see reports there. Nothing is sent until the player confirms that the clip becomes public, and their username is
+shown only if they tick it. The form reads limits from the API, which checks the exported MP4 and its duration.
+Until the API enables uploads with `CLIP_UPLOADS=on`, an upload attempt shows that publishing is closed.
+Suspended players can still delete clips. Deletion immediately stops new playback requests.
+
+Staff can load older reports and remove clips after a recent sign-in. The removal request sends the private note as
+`reason` and the optional message as `player_reason`. The uploader sees only the API’s removal notice.
+
+`/clip/<id>` plays one public clip. The generated `_redirects` rule serves `clip.html` at each clip address.
+Link previews describe the page and the player stays out of search. In a mock build, choose BlockSmith42
+to see sample clips or PixelWarden to review reports. The preview stores metadata locally without video playback.
 
 ## Gameplay captures
 

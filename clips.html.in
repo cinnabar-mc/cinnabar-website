@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Publish a clip exported from Cinnabar, share its link and delete it whenever you like.">
+  <title>Publish and share your clips · Cinnabar</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta name="theme-color" content="#0b0708">
+  <link rel="preload" href="/assets/fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/silkscreen-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/marketplace.css">
+  <style>@@SITE_HEADER_STYLES@@</style>
+</head>
+<body>
+  <a class="skip-link" href="#app">Skip to clips</a>
+  @@SITE_HEADER@@
+  <div class="shell clip-shell">
+    <div class="market-heading dashboard-heading">
+      <div><h1>Clips</h1><p>Publish a clip you exported from Cinnabar and share its link.</p></div>
+      <div class="account" id="account"></div>
+    </div>
+    <div class="preview-note" id="preview-note" hidden><p><strong>Design preview</strong> · Sample clips and accounts. Nothing is saved to Cinnabar.</p></div>
+    <main id="app" tabindex="-1"><p class="empty" role="status">Loading…</p></main>
+    <noscript><p class="notice">Enable JavaScript to see clips.</p></noscript>
+    <p id="feedback" class="feedback" role="status" aria-live="polite" aria-atomic="true"></p>
+  </div>
+  <script src="/downloads.js" defer></script>
+  <script src="/marketplace-capabilities.js" defer></script>
+  <script src="/marketplace-core.js" defer></script>
+  <script src="/marketplace-content.js" defer></script>
+  <script src="/marketplace-mock.js" defer></script>
+  <script src="/marketplace-http.js" defer></script>
+  <script src="/marketplace-page.js" defer></script>
+  <script src="/clips.js" defer></script>
+</body>
+</html>

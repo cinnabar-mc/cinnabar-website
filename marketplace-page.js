@@ -55,5 +55,40 @@
     if (link) link.hidden = !shown;
   }
 
-  window.CinnabarPage = { safeStorage, connect, h, button, canOpenDashboard, showDashboardTab };
+  /** Every reason the API accepts for reporting a clip, with its label. */
+  const REPORT_REASONS = [['private', 'Shows private information'], ['harassment', 'Harassment or hate'], ['sexual', 'Sexual content'],
+    ['violent', 'Real violence'], ['stolen', 'Someone else’s video'], ['other', 'Something else']];
+
+  /** Reject path fragments and non-string IDs before building links or requests. */
+  const validClipId = id => typeof id === 'string' && /^[A-Za-z0-9]{12}$/.test(id);
+
+  /** Both clip pages use the same connection, feedback region and clipboard fallback. */
+  function clipPage() {
+    const storage = safeStorage();
+    const backend = connect(storage, announce);
+    const feedback = document.getElementById('feedback');
+    document.getElementById('preview-note').hidden = backend.backend !== 'mock';
+
+    /** Announce the outcome without replacing the live region. */
+    function announce(message, error = false) {
+      feedback.textContent = message;
+      feedback.classList.toggle('error', error);
+    }
+
+    /** Keep connection failures on the same error path as API refusals. */
+    async function call(method, path, body) {
+      try { return await backend.request(method, path, body); }
+      catch (_) { return { status: 0, body: { error: 'Cannot reach Cinnabar. Check your connection and retry.' } }; }
+    }
+
+    /** Leave a selectable address when clipboard access is unavailable. */
+    async function copyLink(id) {
+      const url = location.origin + '/clip/' + id;
+      try { await window.navigator.clipboard.writeText(url); announce('Link copied: ' + url); }
+      catch (_) { announce('Could not copy. The link is ' + url, true); }
+    }
+    return { storage, backend, announce, call, copyLink, app: document.getElementById('app') };
+  }
+
+  window.CinnabarPage = { clipPage, validClipId, safeStorage, connect, h, button, canOpenDashboard, showDashboardTab, REPORT_REASONS };
 })();

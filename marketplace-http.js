@@ -4,7 +4,7 @@
 
   /**
    * A client for the live marketplace API. It sends the session cookie the API set after Google sign-in,
-   * and repeats the CSRF token from `GET /me` on every write. Uploads go as multipart, so the API reads the
+   * and repeats the CSRF token from `GET /me` on every write. Mod uploads go as multipart, so the API reads the
    * component's grants and hash itself.
    */
   function createHttpApi(base, fetchImpl, location) {
@@ -51,9 +51,15 @@
         if (sessionResponse && response.status === 200 && identity === identityGeneration) csrf = data && typeof data.csrf === "string" ? data.csrf : '';
         if (path === '/auth/signout' && (response.status === 200 || response.status === 204)) csrf = '';
         const privateView = path === '/me/mods' || path.startsWith('/staff/') || path === '/submissions';
-        const bodyData = response.status === 200 && !sessionResponse
+        const bodyData = response.status === 200 && !sessionResponse && !path.startsWith('/clips')
           ? (Array.isArray(data) ? data.map(item => release(item, privateView)) : release(data, privateView)) : data;
-        return { status: response.status, body: bodyData };
+        const result = { status: response.status, body: bodyData };
+        // Follow only the cursor, never an address supplied in a response header.
+        if (path === '/clips/reports' || path.startsWith('/clips/reports?')) {
+          const next = /^<\/v1\/clips\/reports\?after=(\d{1,15}\.\d{1,15})>; rel="next"$/.exec(response.headers.get('Link'));
+          if (next) result.next = next[1];
+        }
+        return result;
       },
       /** Leaves for Google sign-in, returning to this exact page. */
       signIn: function () {
@@ -61,6 +67,18 @@
       },
       /** Link to an authenticated attachment download of the exact submitted release. */
       fileUrl: function (id) { return /^[0-9]{1,12}$/.test(String(id)) ? base + '/staff/versions/' + id + '/file' : null; },
+      /** Publish an MP4 the player confirmed is public. Their name is shown only when `named`. */
+      publishClip: async function (file, options) {
+        const query = new URLSearchParams({ public: '1', title: options.title });
+        if (options.named) query.set('show_owner', '1');
+        const response = await fetchImpl(base + '/clips?' + query, {
+          method: 'POST', credentials: 'include', referrerPolicy: 'strict-origin', body: file,
+          headers: { Accept: 'application/json', 'Content-Type': 'video/mp4', 'X-Cinnabar-CSRF': csrf },
+          // A full-size clip takes this long at about half a megabit a second.
+          signal: AbortSignal.timeout(900000),
+        });
+        return { status: response.status, body: await response.json().catch(() => ({ error: "Cinnabar didn't answer properly." })) };
+      },
       /** Upload listing text and the exact component; its embedded icon travels in the file. */
       submit: async function (fields, file) {
         const fail = message => ({ status: 422, body: { error: message + ' Your draft has been retained.' } });

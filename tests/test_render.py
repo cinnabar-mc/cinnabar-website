@@ -155,6 +155,7 @@ class RenderTests(unittest.TestCase):
             "mods", "marketplace", "marketplace.css", "marketplace-capabilities.js",
             "marketplace-core.js", "marketplace-mock.js", "marketplace-http.js", "marketplace-content.js",
             "marketplace-page.js", "dashboard.js", "dashboard", "setup.js", "setup",
+            "clip.js", "clip.html", "clips.js", "clips",
             "marketplace-validation.js", "marketplace.js", "validator",
             "benchmarks", "benchmarks.css", "benchmarks.js",
             "arcade-scene.js", "arcade-ui.js", "arcade-chart.js",
@@ -207,7 +208,7 @@ class RenderTests(unittest.TestCase):
                              "page" if route == "mod/index.html" else None)
         self.assertIn((SITE / "site-header.css").read_text(encoding="utf-8"), mod_html)
         for route in ["index.html", "mod/index.html", "mods/index.html", "dashboard/index.html", "profile/index.html",
-                      "setup/index.html", "404.html", "docs/modding/index.html"]:
+                      "setup/index.html", "clips/index.html", "clip.html", "404.html", "docs/modding/index.html"]:
             html = (self.output / route).read_text(encoding="utf-8")
             self.assertNotIn("@@", html)
             page = Page()
@@ -224,21 +225,22 @@ class RenderTests(unittest.TestCase):
             self.assertIn("hidden", tab)
             self.assertEqual(tab.get("aria-current"), "page" if route.startswith("dashboard/") else None)
 
-    def test_profile_and_setup_addresses_serve_their_pages(self):
-        """Both sets of public addresses reach their built pages without a redirect."""
+    def test_profile_setup_and_clip_addresses_serve_their_pages(self):
+        """Shared addresses reach their built pages without a redirect."""
         RENDER.build(self.repository, self.output)
         rules = (self.output / "_redirects").read_text(encoding="utf-8").splitlines()
         profiles = [path + " /profile/ 200" for path in ("/@:handle", "/@:handle/", "/%40:handle", "/%40:handle/")]
-        self.assertEqual(rules, [*profiles, "/setup/* /setup/ 200", "/s/* /setup/ 200"])
+        self.assertEqual(rules, [*profiles, "/setup/* /setup/ 200", "/s/* /setup/ 200", "/clip/* /clip 200"])
         for _, page in RENDER.REWRITES:
-            self.assertTrue((self.output / page.strip("/") / "index.html").is_file())
+            target = page.lstrip("/") + ("index.html" if page.endswith("/") else ".html")
+            self.assertTrue((self.output / target).is_file(), target)
         self.assertNotIn("@@", (self.output / "profile.css").read_text(encoding="utf-8"))
 
     def test_benchmarks_page_is_linked_everywhere_and_complete_without_scripts(self):
         """Link the page from every header, mark it current only on itself, and publish the sample already rendered."""
         RENDER.build(self.repository, self.output)
         for route in ["index.html", "mod/index.html", "mods/index.html", "benchmarks/index.html", "dashboard/index.html",
-                      "profile/index.html", "setup/index.html", "404.html", "docs/modding/index.html"]:
+                      "profile/index.html", "setup/index.html", "clips/index.html", "clip.html", "404.html", "docs/modding/index.html"]:
             page = Page()
             page.feed((self.output / route).read_text(encoding="utf-8"))
             link, = [attrs for tag, attrs, _ in page.elements if tag == "a" and attrs.get("class") == "benchmarks-link"]
