@@ -342,7 +342,7 @@ class RenderTests(unittest.TestCase):
 
     def test_book_scripts_survive_headings_named_like_module_globals(self):
         """Declare exports, module and define before the book's bundled scripts, and ship the site's book script."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         html = (self.output / "docs/modding/guides/getting-started.html").read_text(encoding="utf-8")
         head, body = html.split("</head>", 1)
         self.assertIn("var exports, module, define;", head)
