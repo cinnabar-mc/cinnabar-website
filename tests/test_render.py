@@ -83,6 +83,20 @@ class RenderTests(unittest.TestCase):
         }]}))
         shutil.copytree(SITE / "tests/fixtures/modding", self.repository / RENDER.INPUTS["modding"])
 
+    _rendered_fixture = None
+
+    def use_rendered_fixture(self):
+        """Reuse the default render for assertions that only read its output."""
+        cls = type(self)
+        if cls._rendered_fixture is None:
+            temporary = tempfile.TemporaryDirectory()
+            cls.addClassCleanup(temporary.cleanup)
+            output = Path(temporary.name)
+            RENDER.build(self.repository, output)
+            cls._rendered_fixture = output
+            cls.addClassCleanup(setattr, cls, "_rendered_fixture", None)
+        self.output = cls._rendered_fixture
+
     def config_from_output(self):
         script = (self.output / "downloads.js").read_text(encoding="utf-8")
         return json.loads(script.removeprefix("window.CINNABAR_DOWNLOADS = ").removesuffix(";\n"))
@@ -110,7 +124,7 @@ class RenderTests(unittest.TestCase):
 
     def test_download_guidance_and_player_activity_stay_grouped(self):
         """Keep social navigation separate and presence inside its history region."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         page = Page()
         page.feed((self.output / "index.html").read_text(encoding="utf-8"))
         positions = {}
@@ -130,7 +144,7 @@ class RenderTests(unittest.TestCase):
                          ["download", "download-count", "disclaimer", "online-count", "unique-count", "history-plot"])
 
     def test_build_uses_declared_inputs_and_redirects_to_release_assets(self):
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         config = self.config_from_output()
         self.assertEqual(config["online_count_url"], "https://fixture-api.invalid/v1/presence/count")
         self.assertEqual(config["unique_count_url"], "https://fixture-api.invalid/v1/users/count")
@@ -169,7 +183,7 @@ class RenderTests(unittest.TestCase):
 
     def test_official_mod_page_download_and_shared_navigation(self):
         """Keep the pack reachable and use the configured API for anonymous downloads."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         mod_html = (self.output / "mod/index.html").read_text(encoding="utf-8")
         self.assertNotIn("@@", mod_html)
         mod_page = Page()
@@ -226,7 +240,7 @@ class RenderTests(unittest.TestCase):
 
     def test_profile_and_setup_addresses_serve_their_pages(self):
         """Both sets of public addresses reach their built pages without a redirect."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         rules = (self.output / "_redirects").read_text(encoding="utf-8").splitlines()
         profiles = [path + " /profile/ 200" for path in ("/@:handle", "/@:handle/", "/%40:handle", "/%40:handle/")]
         self.assertEqual(rules, [*profiles, "/setup/* /setup/ 200", "/s/* /setup/ 200"])
@@ -236,7 +250,7 @@ class RenderTests(unittest.TestCase):
 
     def test_benchmarks_page_is_linked_everywhere_and_complete_without_scripts(self):
         """Link the page from every header, mark it current only on itself, and publish the sample already rendered."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         for route in ["index.html", "mod/index.html", "mods/index.html", "benchmarks/index.html", "dashboard/index.html",
                       "profile/index.html", "setup/index.html", "404.html", "docs/modding/index.html"]:
             page = Page()
@@ -259,7 +273,7 @@ class RenderTests(unittest.TestCase):
 
     def test_direct_downloads_are_real_links_before_any_script_runs(self):
         """Give every platform link its Beta address at build time, and make the main key lead to them without scripts."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         config = self.config_from_output()
         assets = {**config["assets"], **config["manual_assets"]}
         page = Page()
@@ -277,7 +291,7 @@ class RenderTests(unittest.TestCase):
 
     def test_logotype_ships_small_webp_copies_with_the_png_as_fallback(self):
         """Serve the logotype from WebP copies a fraction of the PNG's size wherever a page shows it."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         full = (self.output / "title.png").stat().st_size
         for width in RENDER.TITLE_WIDTHS:
             copy = (self.output / f"title-{width}.webp").read_bytes()
@@ -300,7 +314,7 @@ class RenderTests(unittest.TestCase):
 
     def test_missing_addresses_get_a_page_with_ways_back(self):
         """Publish a root not-found page with the shared header, absolute links and no index entry."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         html = (self.output / "404.html").read_text(encoding="utf-8")
         self.assertNotIn("@@", html)
         page = Page()
@@ -315,7 +329,7 @@ class RenderTests(unittest.TestCase):
 
     def test_every_page_starts_with_a_skip_link_to_its_content(self):
         """Make the first Tab stop on the home page, the mod page, the not-found page and each chapter skip the header."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         for route, target in (("index.html", "content"), ("mod/index.html", "content"), ("benchmarks/index.html", "content"), ("404.html", "content"),
                               ("setup/index.html", "setup"), ("docs/modding/guides/getting-started.html", "mdbook-content"),
                               ("docs/modding/index.html", "mdbook-content")):
@@ -341,7 +355,7 @@ class RenderTests(unittest.TestCase):
 
     def test_server_risk_warning_is_shared_and_world_styles_stay_off_other_surfaces(self):
         """Show the same warning on the home page and the mod page, with the world's styles only where a world runs."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         arcade = (SITE / "arcade.css").read_text(encoding="utf-8")
         for route in ("index.html", "mod/index.html"):
             html = (self.output / route).read_text(encoding="utf-8")
@@ -357,7 +371,7 @@ class RenderTests(unittest.TestCase):
 
     def test_ambient_counts_are_not_live_regions_and_the_chart_is_a_slider(self):
         """Keep polled numbers quiet for screen readers and expose the chart's inspection as a slider."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         page = Page()
         page.feed((self.output / "index.html").read_text(encoding="utf-8"))
         by_id = {attrs["id"]: attrs for _, attrs, _ in page.elements if "id" in attrs}
@@ -373,7 +387,7 @@ class RenderTests(unittest.TestCase):
 
     def test_gameplay_captures_are_published_unchanged(self):
         """Serve every capture from the repository at its stable /assets/ path."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         captures = sorted((SITE / "assets/gameplay").iterdir())
         self.assertTrue(captures)
         for capture in captures:
@@ -381,7 +395,7 @@ class RenderTests(unittest.TestCase):
 
     def test_closing_links_lead_to_real_destinations(self):
         """Offer every direct download and the mod where the home page ends, with no self-links."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         page = Page()
         page.feed((self.output / "index.html").read_text())
         closing = [attrs for tag, attrs, parents in page.elements
@@ -393,7 +407,7 @@ class RenderTests(unittest.TestCase):
 
     def test_self_hosted_fonts_are_published_with_their_licenses(self):
         """Keep every declared webfont served from /assets/fonts/ and its license in the repository."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         css = (SITE / "site-header.css").read_text()
         fonts = re.findall(r"/assets/fonts/([\w.-]+\.woff2)", css)
         self.assertTrue(fonts)
@@ -404,7 +418,7 @@ class RenderTests(unittest.TestCase):
 
     def test_shared_styles_respect_reduced_motion(self):
         """Stop press and hover lifts on every page for visitors who ask for less motion."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         rule = "@media (prefers-reduced-motion: reduce)"
         self.assertIn(rule, (self.output / "index.html").read_text())
         self.assertIn(rule, (self.output / "mod/index.html").read_text())
@@ -414,7 +428,7 @@ class RenderTests(unittest.TestCase):
 
     def test_install_command_is_fully_readable(self):
         """Wrap the Linux command in a multi-line field so no one pastes what they cannot read."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         page = Page()
         page.feed((self.output / "index.html").read_text())
         fields = [(tag, attrs) for tag, attrs, _ in page.elements if attrs.get("id") == "install-command"]
@@ -423,14 +437,14 @@ class RenderTests(unittest.TestCase):
 
     def test_each_capture_appears_once_on_the_home_page(self):
         """Show each capture once, without captions."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         html = (self.output / "index.html").read_text()
         self.assertEqual(html.count('src="/assets/gameplay/sunset.webp"'), 1)
         self.assertNotIn("<figcaption>", html)
 
     def test_channel_button_names_its_visible_channel_and_market_scene_is_still(self):
         """Keep the channel button's accessible name starting with its visible label, and the marketplace scene still."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         for page in ("index.html", "mod/index.html"):
             html = (self.output / page).read_text()
             toggle = html.split('id="channel-toggle"', 1)[1].split("</button>", 1)[0]
@@ -443,7 +457,7 @@ class RenderTests(unittest.TestCase):
 
     def test_mod_page_title_leads_with_the_logotype(self):
         """Keep the accessible title reading Cinnabar Mod with the logotype as its first element."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         page = Page()
         page.feed((self.output / "mod/index.html").read_text())
         logos = [attrs for tag, attrs, parents in page.elements
@@ -465,7 +479,7 @@ class RenderTests(unittest.TestCase):
 
     def test_docs_link_is_in_the_main_navigation(self):
         """Give desktop and mobile the same accessible link to the book."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         page = Page()
         page.feed((self.output / "index.html").read_text(encoding="utf-8"))
         links = [(attrs, parents) for tag, attrs, parents in page.elements
@@ -479,7 +493,7 @@ class RenderTests(unittest.TestCase):
 
     def test_home_and_book_share_navigation_markup_and_styles(self):
         """Keep the brand, destinations, icons and navigation styles identical."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         home = Page()
         home_html = (self.output / "index.html").read_text(encoding="utf-8")
         home.feed(home_html)
@@ -503,7 +517,7 @@ class RenderTests(unittest.TestCase):
 
     def test_book_has_no_print_action_or_numbered_sidebar_sections(self):
         """Apply book-wide options without changing the client book configuration."""
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         docs = self.output / "docs/modding"
         self.assertNotIn('aria-label="Print this book"', (docs / "index.html").read_text(encoding="utf-8"))
         self.assertFalse((docs / "print.html").exists())
@@ -540,7 +554,7 @@ class RenderTests(unittest.TestCase):
             RENDER.build(self.repository, self.output)
 
     def test_rendered_page_assets_and_mac_first_open_guidance_are_complete(self):
-        RENDER.build(self.repository, self.output)
+        self.use_rendered_fixture()
         html = (self.output / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("@@", html)
         page = Page()
