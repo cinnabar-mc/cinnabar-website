@@ -2,7 +2,10 @@
   "name": "cinnabar",
   "account_id": "a16be1f911ae0c715166f97c4af654eb",
   "compatibility_date": "2026-10-15",
+  "main": "worker.mjs",
   "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": ["/@*", "/%40*"],
     "directory": "dist",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
@@ -16,7 +19,10 @@
       "name": "cinnabar-dev",
       "workers_dev": true,
       "routes": [{ "pattern": "dev.cinnabar.gg", "custom_domain": true }],
+      "main": "worker.mjs",
       "assets": {
+        "binding": "ASSETS",
+        "run_worker_first": ["/@*", "/%40*"],
         "directory": "dist",
         "html_handling": "auto-trailing-slash",
         "not_found_handling": "404-page"
