@@ -38,17 +38,24 @@ async function page(pathname, http, { catalog = true, paint = false, loadSkin } 
   let nextFrame = 0;
   window.HTMLCanvasElement.prototype.getContext = function () {
     if (!paint) return null;
+    const canvas = this;
     const pixels = [];
-    painted.set(this, pixels);
+    painted.set(canvas, pixels);
+    let source, draw;
     return { fillRect(...rect) { pixels.push([this.fillStyle, ...rect]); },
       drawImage(bitmap, ...args) {
-        if (args.length === 8) crops.push([this.imageSmoothingEnabled, ...args]);
-        this.bitmap = bitmap;
+        // Keep recording the portrait after removal to catch late draws from an async load.
+        if (canvas.isConnected || canvas.classList.contains('profile-avatar')) crops.push([this.imageSmoothingEnabled, ...args]);
+        source = bitmap;
+        draw = args;
       },
       getImageData(x, y, width, height) {
-        const { pixels, width: stride } = this.bitmap;
+        // The legacy hat probe reads from a scratch canvas after an unscaled atlas draw.
+        assert.equal(draw.length, 2);
+        const [dx, dy] = draw;
+        const { pixels, width: stride } = source;
         return { data: Buffer.concat(Array.from({ length: height }, (_, row) => {
-          const start = ((y + row) * stride + x) * 4;
+          const start = ((y - dy + row) * stride + x - dx) * 4;
           return pixels.subarray(start, start + width * 4);
         })) };
       } };
@@ -237,8 +244,13 @@ test('legacy skin portraits skip an opaque RGB hat region and keep real RGBA hat
   const base = Buffer.alloc(64 * 32 * 3, 0x99);
   for (let y = 0; y < 16; y++) base.fill(0, (y * 64 + 32) * 3, (y + 1) * 64 * 3);
   const rgb = await sharp(base, { raw: { width: 64, height: 32, channels: 3 } }).png().toBuffer();
-  const rgba = await sharp(rgb).joinChannel(Buffer.alloc(64 * 32, 128), { raw: { width: 64, height: 32, channels: 1 } }).png().toBuffer();
-  for (const [image, hat] of [[rgb, false], [rgba, true]]) {
+  const alpha = Buffer.alloc(64 * 32, 255);
+  alpha[0] = 0;
+  const withAlpha = () => sharp(rgb).joinChannel(alpha, { raw: { width: 64, height: 32, channels: 1 } }).png().toBuffer();
+  const opaqueHat = await withAlpha();
+  for (let y = 8; y < 16; y++) alpha.fill(128, y * 64 + 40, y * 64 + 48);
+  const translucentHat = await withAlpha();
+  for (const [image, hat] of [[rgb, false], [opaqueHat, false], [translucentHat, true]]) {
     const pixels = await sharp(image).ensureAlpha().raw().toBuffer();
     const skin = { url: '/v1/profiles/skins/' + 'a'.repeat(64), slim: false };
     const p = await page('/@Digger', liveApi({ 'GET /profiles/Digger': ok({ ...PUBLIC, skin }) }), { paint: true,
