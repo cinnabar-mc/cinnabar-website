@@ -4,6 +4,7 @@
   /** Reach labels, ordered from least to most of the player's game a mod can touch. */
   const RUNGS = ["Looks", "Reads", "Watches", "Acts", "Network"];
   const REPORT_REASONS = ["broken", "advantage", "malicious", "stolen", "other"];
+  const OFFICIAL_SLUG = 'cinnabar-mod';
 
   // Presentation groups only. Labels, types and sensitivity come from the pinned client.
   const groups = [
@@ -195,7 +196,7 @@
     if (!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(slug)) {
       errors.slug = String(fields.slug || '').trim() ? "Use 3–40 lowercase letters, numbers and dashes."
         : "Pick a project address with 3–40 letters, numbers and dashes; this name cannot make one.";
-    } else if (['revocations', 'assets', 'media', 'cinnabar-mod'].includes(slug)) errors.slug = "That address is reserved. Choose another.";
+    } else if (['revocations', 'assets', 'media', OFFICIAL_SLUG].includes(slug)) errors.slug = "That address is reserved. Choose another.";
     if (!String(fields.name || "").trim() || String(fields.name).length > 64) errors.name = "Name it in 64 characters or fewer.";
     const summary = String(fields.summary || "").trim();
     if (summary.length < 10 || summary.length > 140) errors.summary = "Summarise it in 10–140 characters.";
@@ -342,7 +343,8 @@
   }
 
   const api = {
-    RUNGS: RUNGS, REPORT_REASONS: REPORT_REASONS, CAPABILITIES: CAPABILITIES, capability: function (name) { return BY_NAME.get(name); },
+    RUNGS: RUNGS, REPORT_REASONS: REPORT_REASONS, OFFICIAL_SLUG: OFFICIAL_SLUG,
+    CAPABILITIES: CAPABILITIES, capability: function (name) { return BY_NAME.get(name); },
     requestedCapabilities: requestedCapabilities, reachOf: reachOf, grantDiff: grantDiff,
     approvalRule: approvalRule, can: can, decide: decide, validateListing: validateListing,
     slugFromName: slugFromName, normalizeAddress: normalizeAddress, listingSlug: listingSlug,
