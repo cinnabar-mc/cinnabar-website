@@ -70,15 +70,27 @@ async function shell(assets, url) {
   return response;
 }
 
+/** Match the public page addresses accepted by the browser after decoding. */
+function profileHandle(pathname) {
+  try {
+    return /^\/@([A-Za-z0-9_]{3,16})\/?$/.exec(decodeURIComponent(pathname))?.[1];
+  } catch {
+    // Malformed addresses fall through to Assets.
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const route = /^\/(?:@|%40)([A-Za-z0-9_]{3,16})(?:\/(og\.png)?)?$/.exec(url.pathname);
     const head = request.method === 'HEAD';
-    if (!route || (!head && request.method !== 'GET')) return env.ASSETS.fetch(request);
+    if (!head && request.method !== 'GET') return env.ASSETS.fetch(request);
 
-    const result = await lookup(env.ASSETS, url, route[1]);
-    if (route[2]) {
+    const card = /^\/(?:@|%40)([A-Za-z0-9_]{3,16})\/og\.png$/.exec(url.pathname);
+    const handle = card?.[1] ?? profileHandle(url.pathname);
+    if (!handle) return env.ASSETS.fetch(request);
+
+    const result = await lookup(env.ASSETS, url, handle);
+    if (card) {
       if (!result) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
       return new Response(head ? null : await renderCard(result.profile, result.apiOrigin), { headers: {
         'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',

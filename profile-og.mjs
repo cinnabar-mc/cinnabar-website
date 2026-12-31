@@ -15,7 +15,6 @@ export function awards({ badges }) {
   if (!Array.isArray(badges)) return [];
   return Object.keys(BADGES).filter(key => {
     if (key === 'maintainer') return badges.includes('developer');
-    if (key === 'partner') return badges.includes('partner') || badges.includes('verified_creator');
     return badges.includes(key);
   });
 }

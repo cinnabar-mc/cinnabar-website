@@ -27,7 +27,8 @@ function site(t, reply, config = CONFIG, redirect = false) {
       return new Response('window.CINNABAR_DOWNLOADS = ' + JSON.stringify({ marketplace: config }) + ';\n');
     }
     if (redirect && url.pathname === '/profile/index.html') return Response.redirect(ORIGIN + '/profile/', 307);
-    if (url.pathname === '/profile/index.html' || url.pathname === '/profile/') {
+    // The generated handle rewrites match an encoded slash within the same path segment.
+    if (url.pathname === '/profile/index.html' || url.pathname === '/profile/' || /^\/(?:@|%40)[^/]+\/?$/.test(url.pathname)) {
       return new Response(HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: 'static' } });
     }
     return new Response('asset');
@@ -105,21 +106,51 @@ test('non-partner colors follow the rendered theme rules and empty profiles keep
   }
 });
 
-test('both partner badges share one label, gem and orchid accent', async t => {
-  let badges;
-  const { request } = site(t, () => Response.json({ ...PUBLIC, badges }));
-  const images = new Set();
-  for (badges of [['partner'], ['verified_creator'], ['verified_creator', 'partner', 'partner']]) {
-    const get = metadata(await (await request('/@River_31')).text());
-    assert.equal(get('og:description'), 'Partner');
-    assert.equal(get('theme-color'), '#C850E8');
-    const { bytes, pixel } = await card(await request('/@River_31/og.png'));
-    assert.equal(pixel(1199, 3), 0xc850e8);
-    images.add(crc32(bytes));
+test('encoded public profile links personalize the same canonical page', async t => {
+  const { request, calls } = site(t, () => Response.json(PUBLIC));
+  for (const path of ['/%40River_31%2F', '/@River_31%2f', '/%40%52iver%5F31/']) {
+    const response = await request(path + '?source=discord');
+    assert.equal(response.status, 200);
+    const get = metadata(await response.text());
+    assert.equal(get('og:title'), '@River_31 · Cinnabar', path);
+    assert.equal(get('og:url'), ORIGIN + '/@River_31');
+    assert.match(get('og:image'), /^https:\/\/cinnabar\.gg\/@River_31\/og\.png\?v=[a-f0-9]{12}$/);
+    const head = await request(path, 'HEAD');
+    assert.equal(head.status, 200);
+    assert.equal(head.body, null);
+    assert.equal(head.headers.get('cache-control'), 'no-store');
   }
-  assert.equal(images.size, 1);
+  assert.deepEqual(calls.map(call => call.url), Array(6).fill(API + '/profiles/River_31'));
+});
+
+test('the Partner grant controls the label, gem and orchid accent', async t => {
+  let badges = ['partner'];
+  const { request } = site(t, () => Response.json({ ...PUBLIC, badges }));
+  const readPreview = async () => metadata(await (await request('/@River_31')).text());
+  const image = async () => card(await request('/@River_31/og.png'));
+
+  const granted = await readPreview();
+  assert.equal(granted('og:description'), 'Partner');
+  assert.equal(granted('theme-color'), '#C850E8');
+  const partner = await image();
+  assert.equal(partner.pixel(1199, 3), 0xc850e8);
+
+  badges = ['verified_creator', 'partner', 'partner'];
+  const both = await readPreview();
+  assert.equal(both('og:description'), 'Partner');
+  assert.equal(both('theme-color'), '#C850E8');
+  assert.deepEqual((await image()).bytes, partner.bytes);
+
+  badges = [];
+  const unbadged = await image();
+  badges = ['verified_creator'];
+  const creator = await readPreview();
+  assert.equal(creator('og:description'), 'A Cinnabar player’s public profile.');
+  assert.equal(creator('theme-color'), '#2f7f96');
+  assert.deepEqual((await image()).bytes, unbadged.bytes);
+
   badges = ['developer', 'contributor', 'early_adopter'];
-  assert.equal((await card(await request('/@River_31/og.png'))).pixel(0, 0), 0x2f7f96);
+  assert.equal((await image()).pixel(0, 0), 0x2f7f96);
 });
 
 test('card inputs including edits to an existing bio version the absolute preview image URL', async t => {
@@ -152,10 +183,12 @@ for (const [name, reply, config] of [
   ['missing API', () => Response.json(PUBLIC), { backend: 'http' }],
 ]) test(name + ' gives an unchanged shell and no image', async t => {
   const { request, calls } = site(t, reply, config);
-  const html = await request('/@River_31');
-  assert.equal(html.status, 200);
-  assert.equal(html.headers.get('etag'), 'static');
-  assert.equal(await html.text(), HTML);
+  for (const path of ['/@River_31', '/%40River_31%2F']) {
+    const html = await request(path);
+    assert.equal(html.status, 200);
+    assert.equal(html.headers.get('etag'), 'static');
+    assert.equal(await html.text(), HTML);
+  }
   assert.equal((await request('/@River_31/', 'HEAD')).body, null);
   for (const method of ['GET', 'HEAD']) {
     const image = await request('/@River_31/og.png?v=old', method);
@@ -163,13 +196,14 @@ for (const [name, reply, config] of [
     assert.equal(image.headers.get('cache-control'), 'no-store');
     assert.equal(await image.text(), '');
   }
-  assert.equal(calls.length, config ? 0 : 4);
+  assert.equal(calls.length, config ? 0 : 5);
 });
 
 test('unrelated requests reach Assets unchanged', async t => {
   const { request, assets, calls } = site(t, () => Response.json(PUBLIC));
   for (const target of ['/', '/downloads.js', '/profile/index.html', '/@ab', '/@abcdefghijklmnopq',
-    '/@a-b', '/@river/og.png/', '/%40river/ogXpng', '/@river/more', '/@river//', '/@river%2F', '/@river']) {
+    '/@a-b', '/@river/og.png/', '/%40river/ogXpng', '/@river/more', '/@river//',
+    '/@river%2Fog.png', '/@river%', '/@river']) {
     const input = new Request(ORIGIN + target, { method: target === '/@river' ? 'POST' : 'GET' });
     await request(input);
     assert.equal(assets.at(-1), input);
