@@ -206,6 +206,36 @@ test('search retains input focus, category state survives a detail round trip, a
   assert.equal(p.document.querySelectorAll('.mod-card').length, 1);
 });
 
+test('Explore pins the official mod in both sort modes when it matches the filters', async () => {
+  const listing = { version: '1.0.0', summary: 'A published mod.', creator_name: 'Creator', category: 'Interface', capabilities: ['hud'] };
+  const mods = [
+    { ...listing, slug: 'rift-client', name: 'Rift Client' },
+    { ...listing, slug: 'atlas', name: 'Atlas' },
+    { ...listing, slug: 'cinnabar-mod', name: 'Cinnabar Official Mod', category: 'Utilities', capabilities: ['movement'] },
+  ];
+  const api = liveApi(liveRelease(), 'player');
+  const request = api.request;
+  api.request = (method, path, body) => path === '/mods' ? { status: 200, body: mods } : request(method, path, body);
+  const p = await page('#/', undefined, api);
+  const names = () => [...p.document.querySelectorAll('.mod-card h3')].map(heading => heading.textContent);
+  assert.deepEqual(names(), ['Cinnabar Official Mod', 'Rift Client', 'Atlas']);
+
+  const sort = p.document.querySelector('[aria-label="Sort mods"]');
+  sort.value = 'name';
+  sort.dispatchEvent(new p.window.Event('change'));
+  assert.deepEqual(names(), ['Cinnabar Official Mod', 'Atlas', 'Rift Client']);
+  await p.input('#mod-search', 'rift');
+  assert.deepEqual(names(), ['Rift Client']);
+  await p.input('#mod-search', '');
+  await p.click(p.document.querySelector('[data-focus-key="category:Interface"]'));
+  assert.deepEqual(names(), ['Atlas', 'Rift Client']);
+  await p.click(p.document.querySelector('[data-focus-key="category:all"]'));
+  const limited = p.document.querySelector('[aria-label="Filter mods"] input[type="checkbox"]');
+  limited.checked = true;
+  limited.dispatchEvent(new p.window.Event('change'));
+  assert.deepEqual(names(), ['Atlas', 'Rift Client']);
+});
+
 test('compact project overview keeps declared permissions available for review', async () => {
   const p = await page('#/mod/coords-hud');
   assert.match(p.document.querySelector('summary').textContent, /Permissions \(2\)/);

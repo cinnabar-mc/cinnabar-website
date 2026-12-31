@@ -560,10 +560,14 @@
 
     /** Update just the results, keeping search, filter focus and selection intact. */
     function results() {
-      let visible = M.filterMods(mods, query).filter(mod => (!libraryOnly || saved.has(mod.slug)) &&
+      const visible = M.filterMods(mods, query).filter(mod => (!libraryOnly || saved.has(mod.slug)) &&
         (selectedCategory === 'all' || C.category(mod) === selectedCategory) &&
         (!limited || !mod.capabilities.some(name => M.capability(name)?.sensitive)));
-      if (order === 'name') visible = visible.slice().sort((a, b) => a.name.localeCompare(b.name));
+      if (order === 'name') visible.sort((a, b) => a.name.localeCompare(b.name));
+      if (!libraryOnly) {
+        const officialIndex = visible.findIndex(mod => mod.slug === M.OFFICIAL_SLUG);
+        if (officialIndex > 0) visible.unshift(...visible.splice(officialIndex, 1));
+      }
       categoryButtons.forEach(([category, control]) => { control.className = category === selectedCategory ? 'active' : ''; control.setAttribute('aria-pressed', String(category === selectedCategory)); });
       grid.replaceChildren(...visible.map(mod => h('article', { class: 'mod-card' },
         h('div', { class: 'mod-result' }, modIcon(mod),
