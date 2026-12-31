@@ -148,6 +148,7 @@ test('the Partner grant controls the label, gem and orchid accent', async t => {
   assert.equal(creator('og:description'), 'Verified creator');
   assert.equal(creator('theme-color'), '#2f7f96');
   const creatorMark = await image();
+  assert.equal(creatorMark.pixel(1199, 3), 0x2f7f96);
   assert.ok(rowsOf(creatorMark.pixel, 0x78ca64).length);
   assert.equal(rowsOf(creatorMark.pixel, 0xc850e8).length, 0);
 

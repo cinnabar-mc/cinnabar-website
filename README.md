@@ -262,7 +262,7 @@ Cloudflare and is never served, so the deploy checks skip it. The page is `noind
 profiles keep the generic preview.
 
 - `profile.js` runs the page, `profile-view.js` draws a profile and its original pixel banners, and `cosmetic-viewer.js`
-  draws catalog cosmetics on a plain figure. Link previews use the public skin when available.
+  draws the character and equipped catalog cosmetics. Link previews use the public skin when available.
 - The API's `GET /v1/me/profile` supplies the editor's choices and limits. A new banner, colour or badge also needs artwork or a
   label in `profile-view.js`; until then a banner or colour falls back to the first one and a badge is left out.
 - Bios and names are only ever added as text nodes.
