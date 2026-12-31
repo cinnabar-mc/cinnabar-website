@@ -71,7 +71,7 @@ test('personalizes the generated head, escapes user text, and keeps the page bod
   assert.equal(get('og:image:height'), '630');
   assert.equal(get('twitter:card'), 'summary_large_image');
   assert.match(get('og:image'), /^https:\/\/cinnabar\.gg\/@River_31\/og\.png\?v=[a-f0-9]{12}$/);
-  assert.equal(get('description'), bio + '\nMaintainer · Partner · Contributor · Early adopter');
+  assert.equal(get('description'), bio + '\nMaintainer · Partner · Contributor · Verified creator · Early adopter');
   for (const name of ['og', 'twitter']) {
     assert.equal(get(name + ':title'), '@River_31 · Cinnabar');
     assert.equal(get(name + ':description'), get('description'));
@@ -137,17 +137,19 @@ test('the Partner grant controls the label, gem and orchid accent', async t => {
 
   badges = ['verified_creator', 'partner', 'partner'];
   const both = await readPreview();
-  assert.equal(both('og:description'), 'Partner');
+  assert.equal(both('og:description'), 'Partner · Verified creator');
   assert.equal(both('theme-color'), '#C850E8');
-  assert.deepEqual((await image()).bytes, partner.bytes);
+  const bothMarks = await image();
+  assert.ok(rowsOf(bothMarks.pixel, 0xc850e8).length);
+  assert.ok(rowsOf(bothMarks.pixel, 0x78ca64).length);
 
-  badges = [];
-  const unbadged = await image();
   badges = ['verified_creator'];
   const creator = await readPreview();
-  assert.equal(creator('og:description'), 'A Cinnabar player’s public profile.');
+  assert.equal(creator('og:description'), 'Verified creator');
   assert.equal(creator('theme-color'), '#2f7f96');
-  assert.deepEqual((await image()).bytes, unbadged.bytes);
+  const creatorMark = await image();
+  assert.ok(rowsOf(creatorMark.pixel, 0x78ca64).length);
+  assert.equal(rowsOf(creatorMark.pixel, 0xc850e8).length, 0);
 
   badges = ['developer', 'contributor', 'early_adopter'];
   assert.equal((await image()).pixel(0, 0), 0x2f7f96);
@@ -383,7 +385,7 @@ function rowsOf(pixel, color) {
   return rows;
 }
 
-test('each scene fits the widest handle and four ordered gems without chips', async t => {
+test('each scene fits the widest handle and five ordered gems without chips', async t => {
   let banner;
   const { request } = site(t, () => Response.json({ ...PUBLIC, banner, handle: 'WWWWWWWWWWWWWWWW' }));
   const images = new Set();
@@ -394,7 +396,7 @@ test('each scene fits the widest handle and four ordered gems without chips', as
     const [center] = rowsOf(pixel, 0xe3382c);
     assert.ok(center);
     const line = Array.from({ length: 900 }, (_, x) => pixel(x, center));
-    const colors = [0xf6eee7, 0xff6254, 0x0e0506, 0xe3382c, 0xba1e18, 0xc850e8, 0xffc62e, 0x3ce0e8, 0xc8ffff];
+    const colors = [0xf6eee7, 0xff6254, 0x0e0506, 0xe3382c, 0xba1e18, 0xc850e8, 0xffc62e, 0x78ca64, 0x3ce0e8, 0xc8ffff];
     let previous = -1;
     for (const color of colors) {
       const x = line.indexOf(color);

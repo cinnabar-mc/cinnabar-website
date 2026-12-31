@@ -7,7 +7,8 @@ const THEMES = {
 };
 const ORCHID = '#C850E8';
 export const BADGES = {
-  maintainer: 'Maintainer', partner: 'Partner', contributor: 'Contributor', early_adopter: 'Early adopter',
+  maintainer: 'Maintainer', partner: 'Partner', contributor: 'Contributor',
+  verified_creator: 'Verified creator', early_adopter: 'Early adopter',
 };
 
 /** Resolve known awards once each, in display order. */
@@ -284,6 +285,7 @@ const GEMS = {
   maintainer: [[0xff6254, 0xba1e18, 0x0e0506, 0xe3382c], EMBER],
   partner: [[parseInt(ORCHID.slice(1), 16), 0xf5baff, 0x801e9e], GEM],
   contributor: [[0xffc62e, 0xfff6cf, 0xb06f0c], GEM],
+  verified_creator: [[0x78ca64, 0xdaffd1, 0x3e762e], GEM],
   early_adopter: [[0x3ce0e8, 0xc8ffff, 0x127b8e], GEM],
 };
 
@@ -455,19 +457,21 @@ export async function renderCard(profile, apiOrigin) {
   }
 
   const name = '@' + profile.handle, lines = bioLines(font.bio, profile);
-  const gemScale = 6, gap = 20, spacing = 14;
-  const gemWidth = badges.length * GEM.length * gemScale;
-  const available = 860 - 56 - (badges.length ? gap + gemWidth + (badges.length - 1) * spacing : 0);
+  const nameX = 56, nameRight = 860, gemScale = 6, gap = 20, spacing = 14;
+  const gemPixels = badges.length * GEM.length;
+  const available = nameRight - nameX - (badges.length ? gap + gemPixels * gemScale + (badges.length - 1) * spacing : 0);
   const face = profile.handle.length <= 10 && layout(font.hero, name) <= available ? font.hero
     : layout(font.compact, name) <= available ? font.compact : font.narrow;
   const tierGap = 24, lineHeight = 38, metadataHeight = 32;
   const bioHeight = lines.length ? tierGap + lines.length * lineHeight : 0;
   const center = (258 + 630 - bioHeight - tierGap - metadataHeight) / 2;
-  const width = label(face, name, 56, center + Math.round(face.size / 4), INK, GROUND, mix(base, INK, .6));
-  const tight = width > available, scale = tight ? 4 : gemScale;
-  const start = 56 + width + (tight ? 12 : gap), step = GEM.length * scale + (tight ? 5 : spacing);
+  const width = label(face, name, nameX, center + Math.round(face.size / 4), INK, GROUND, mix(base, INK, .6));
+  const tight = width > available, markGap = tight ? 12 : gap, markSpacing = tight ? 5 : spacing;
+  const markRoom = nameRight - nameX - width - markGap - (badges.length - 1) * markSpacing;
+  const scale = tight ? Math.max(1, Math.min(4, Math.floor(markRoom / gemPixels))) : gemScale;
+  const start = nameX + width + markGap, step = GEM.length * scale + markSpacing;
   badges.forEach((key, i) => {
-    icon(start + i * step, center - GEM.length * scale / 2, scale, ...GEMS[key]);
+    icon(start + i * step, center - Math.floor(GEM.length * scale / 2), scale, ...GEMS[key]);
   });
   const belowName = center + face.size / 2 + tierGap;
   lines.forEach((line, i) => label(font.bio, line, BIO_X, belowName + 26 + i * lineHeight, BIO));
