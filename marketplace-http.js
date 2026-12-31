@@ -4,7 +4,7 @@
 
   /**
    * A client for the live marketplace API. It sends the session cookie the API set after Google sign-in,
-   * and repeats the CSRF token from `GET /me` on every write. Uploads go as multipart, so the API reads the
+   * and repeats the CSRF token from `GET /me` on every write. Mod uploads go as multipart, so the API reads the
    * component's grants and hash itself.
    */
   function createHttpApi(base, fetchImpl, location) {
@@ -31,12 +31,17 @@
         if (path === '/auth/signout') identityGeneration++;
         const identity = identityGeneration;
         const form = typeof FormData !== "undefined" && body instanceof FormData;
+        const skin = method === 'POST' && path === '/me/profile/skin';
+        if (skin) {
+          path += '?slim=' + (body.slim === true);
+          if (!(body instanceof Blob || body instanceof Uint8Array)) body = body.bytes;
+        }
         const headers = { Accept: "application/json" };
-        if (body && !form) headers["Content-Type"] = "application/json";
+        if (body && !form) headers["Content-Type"] = skin ? "image/png" : "application/json";
         if (method !== "GET") headers["X-Cinnabar-CSRF"] = csrf;
         const response = await fetchImpl(base + path, {
           method: method, credentials: "include", referrerPolicy: "strict-origin", headers: headers,
-          body: form ? body : body ? JSON.stringify(body) : undefined,
+          body: form || skin ? body : body ? JSON.stringify(body) : undefined,
           signal: AbortSignal.timeout(form ? 120000 : 10000),
         });
         const data = response.status === 204 ? null : await response.json().catch(function () { return { error: "The marketplace didn't answer properly." }; });

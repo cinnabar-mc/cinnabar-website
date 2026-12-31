@@ -22,6 +22,12 @@
     if (!state?.profiles || !state.hidden || !Array.isArray(state.reports)) state = seed();
     const save = () => { try { storage.setItem(KEY, JSON.stringify(state)); } catch (_) { /* this page only */ } };
 
+    /** JSON storage keeps byte arrays. Only the editor receives the source. */
+    function skin(id) {
+      const saved = state.skins?.[id];
+      return saved ? { bytes: Uint8Array.from(saved.bytes), slim: saved.slim } : null;
+    }
+
     /** What everyone sees, or null. */
     function shown(id) {
       const p = state.profiles[id];
@@ -30,7 +36,7 @@
       const on = section => p.visible.includes(section);
       return { id, handle: account.username, bio: p.bio, banner: p.banner, color: p.color, ...(on('member_since') ? { member_since: '2026-08-14' } : {}),
         ...(on('badges') ? { badges: badges(id) } : {}), ...(on('character') ? { character: account.xbox ? { head: WEARABLE[1], back: WEARABLE[3] } : {} } : {}),
-        ...(on('showcase') ? { showcase: p.showcase } : {}) };
+        ...(on('character') && state.skins?.[id] ? { skin: skin(id) } : {}), ...(on('showcase') ? { showcase: p.showcase } : {}) };
     }
     /** Sample badges use the current role and the seeded creator's identity. */
     const badges = id => [...(window.CinnabarMarket.atLeast(previewAccount(id), 'admin') ? ['developer'] : []),
@@ -65,17 +71,29 @@
       let me = (await api.request('GET', '/me')).body.account;
       if (!me) return fail(401, 'Sign in to Cinnabar first.');
       const mine = () => ok({ handle: me.username, handle_allowed: !!me.username, saved: !!state.profiles[me.id],
+        skin: state.skins?.[me.id] ? { ...skin(me.id), source: 'upload' } : null,
         handle_change_at: me.changeAt > now() ? new Date(me.changeAt).toISOString() : null,
         profile: state.profiles[me.id] || NEW_PROFILE, public: shown(me.id), xbox_linked: !!me.xbox,
         hidden_reason: state.hidden[me.id] ? state.hidden[me.id].message || 'Contact staff if you think this is a mistake.' : null,
         badges: badges(me.id), wearable: WEARABLE, options: OPTIONS });
       if (path === '/me/profile' && method === 'GET') return mine();
-      if (me.suspended && !(path === '/me/profile/delete' || (path === '/me/profile' && body.published === false))) return fail(403, 'Your account is suspended.');
+      if (me.suspended && !(path === '/me/profile/delete' || path === '/me/profile/skin/delete' || (path === '/me/profile' && body.published === false))) return fail(403, 'Your account is suspended.');
       if (method === 'GET' && path.split('?')[0] === '/staff/profiles/reports') {
         if (!window.CinnabarMarket.atLeast(me, 'moderator')) return fail(403, 'Staff only.');
         return reports(me, new URLSearchParams(path.split('?')[1]).get('after'));
       }
       if (method !== 'POST') return NONE;
+      if (path === '/me/profile/skin') {
+        try { window.CinnabarCosmeticViewer.validateSkin(body.bytes); }
+        catch (error) { return fail(400, error.message); }
+        state.skins ||= {};
+        state.skins[me.id] = { bytes: Array.from(body.bytes), slim: body.slim === true };
+        return mine();
+      }
+      if (path === '/me/profile/skin/delete') {
+        delete state.skins?.[me.id];
+        return mine();
+      }
       if (report) {
         const profile = find(report[1]);
         if (!profile) return NONE;
@@ -118,6 +136,7 @@
       }
       if (path === '/me/profile/delete') {
         delete state.profiles[me.id];
+        delete state.skins?.[me.id];
         if (!me.suspended) {
           state.reports = state.reports.filter(r => r.account_id !== me.id || r.status === 'open');
           for (const r of state.reports) if (r.account_id === me.id) r.erase = true;

@@ -98,17 +98,154 @@
       up: { uv: [u + z, v], uv_size: [x, z] }, down: { uv: [u + z + x, v + z], uv_size: [x, -z] } };
   }
 
+  /** A fully opaque legacy hat region is unused. Modern atlases always support overlays. */
+  function hasSkinHat(bitmap) {
+    if (bitmap.width === bitmap.height) return true;
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 16;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) return false;
+    context.drawImage(bitmap, -32, 0);
+    const { data } = context.getImageData(0, 0, 32, 16);
+    for (let i = 3; i < data.length; i += 4) if (data[i] < 255) return true;
+    return false;
+  }
+
+  /** Skin atlas coordinates stay in 64-pixel units even for high-resolution skins. */
+  function skinVertices(slim, legacy, hat) {
+    const arm = slim ? 3 : 4;
+    const parts = [
+      [[-4, 24, -4], [8, 8, 8], [0, 0], [32, 0]],
+      [[-4, 12, -2], [8, 12, 4], [16, 16], [16, 32]],
+      [[-4 - arm, 12, -2], [arm, 12, 4], [40, 16], [40, 32]],
+      [[4, 12, -2], [arm, 12, 4], [32, 48], [48, 48]],
+      [[-4, 0, -2], [4, 12, 4], [0, 16], [0, 32]],
+      [[0, 0, -2], [4, 12, 4], [16, 48], [0, 48]],
+    ];
+    const cubes = [], layers = [], data = [];
+    for (const [index, [origin, size, base, overlay]] of parts.entries()) {
+      const mirror = legacy && (index === 3 || index === 5);
+      for (const outer of [false, true]) {
+        if (outer && (index === 0 ? !hat : legacy)) continue;
+        const uv = boxUv(outer ? overlay : mirror ? parts[index - 1][2] : base, size);
+        // Face the top and bottom of the atlas towards the front (-Z).
+        for (const face of [uv.up, uv.down]) for (const axis of [0, 1]) {
+          face.uv[axis] += face.uv_size[axis];
+          face.uv_size[axis] *= -1;
+        }
+        if (mirror) {
+          [uv.east, uv.west] = [uv.west, uv.east];
+          for (const face of Object.values(uv)) {
+            face.uv[0] += face.uv_size[0];
+            face.uv_size[0] *= -1;
+          }
+        }
+        (outer ? layers : cubes).push({ origin, size, uv, inflate: outer ? (index === 0 ? .5 : .25) : 0 });
+      }
+    }
+    const description = { texture_height: legacy ? 32 : 64 };
+    triangles({ description, bones: [{ name: 'player', cubes }] }, [0, 0, 0], data);
+    const overlayStart = data.length / 6;
+    triangles({ description, bones: [{ name: 'overlay', cubes: layers }] }, [0, 0, 0], data);
+    return { data, overlayStart };
+  }
+
+  /** Only the API's owner route may receive the session cookie. */
+  function skinUrl(path, base) {
+    if (typeof path === 'string') {
+      if (/^\/v1\/(?:profiles\/skins|me\/profile\/skin)\/[a-f0-9]{64}$/.test(path)) {
+        return { url: new URL(path, base).href, credentials: path.startsWith('/v1/me/') ? 'include' : 'omit' };
+      }
+      const url = window.CinnabarContent.externalUrl(path);
+      if (url) return { url, credentials: 'omit' };
+    }
+    throw new Error('Invalid skin URL.');
+  }
+
+  /** Reject oversized files before allocating their byte buffer. */
+  function checkLength(length) {
+    if (length > 64 * 1024) throw new Error('Choose a skin up to 64 KiB.');
+  }
+
+  /** Check the PNG header before decoding uploads, including files with a misleading MIME type. */
+  function validateSkin(bytes) {
+    checkLength(bytes.byteLength);
+    if (bytes.length < 33 || ![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82].every((b, i) => bytes[i] === b)) {
+      throw new Error('Choose a valid PNG skin.');
+    }
+    const header = new DataView(bytes.buffer, bytes.byteOffset);
+    checkSize(header.getUint32(16), header.getUint32(20));
+  }
+
+  /** Decode the selected PNG once to catch corrupt data before an upload. */
+  async function readSkin(file) {
+    checkLength(file.size);
+    if (file.type && file.type !== 'image/png') throw new Error('Choose a PNG skin.');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    validateSkin(bytes);
+    try { (await createImageBitmap(file)).close(); }
+    catch (_) { throw new Error('Choose a valid PNG skin.'); }
+    return bytes;
+  }
+
+  /** Restrict the two atlas layouts to supported resolutions. */
+  function checkSize(width, height) {
+    if (!(width === 64 && (height === 32 || height === 64) || width === 128 && height === 128)) {
+      throw new Error('Choose a 64×64, 64×32 or 128×128 PNG.');
+    }
+  }
+
+  /** Share a profile's download between portrait and stage. Each caller owns its bitmap. */
+  function createSkinLoader(base) {
+    const downloads = new WeakMap();
+    /** Preview bytes are local typed arrays, which a JSON response cannot supply. */
+    async function download(skin, signal) {
+      if (skin.bytes instanceof Uint8Array) {
+        validateSkin(skin.bytes);
+        return new Blob([skin.bytes], { type: 'image/png' });
+      }
+      const { url, credentials } = skinUrl(skin.url, base);
+      const timeout = AbortSignal.timeout(10000);
+      const response = await fetch(url, { credentials, redirect: 'error', referrerPolicy: 'no-referrer',
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+      if (!response.ok) throw new Error('Missing skin.');
+      return response.blob();
+    }
+    return async (skin, signal) => {
+      if (!downloads.has(skin)) downloads.set(skin, download(skin, signal));
+      const bitmap = await createImageBitmap(await downloads.get(skin), { premultiplyAlpha: 'none' });
+      try { checkSize(bitmap.width, bitmap.height); return bitmap; }
+      catch (error) { bitmap.close(); throw error; }
+    };
+  }
+
   const VERTEX = 'attribute vec3 p;attribute vec2 t;attribute float s;uniform mat4 m;varying vec2 vt;varying float vs;void main(){gl_Position=m*vec4(p,1.0);vt=t;vs=s;}';
-  const FRAGMENT = 'precision mediump float;uniform sampler2D tex;uniform vec4 tint;uniform float solid;varying vec2 vt;varying float vs;void main(){vec4 c=solid>0.5?tint:texture2D(tex,vt);if(c.a<0.1)discard;gl_FragColor=vec4(c.rgb*vs,1.0);}';
+  const FRAGMENT = `
+    precision mediump float;
+    uniform sampler2D tex;
+    uniform vec4 tint;
+    uniform float solid;
+    uniform int layer;
+    varying vec2 vt;
+    varying float vs;
+    void main() {
+      vec4 c = solid > 0.5 ? tint : texture2D(tex, vt);
+      if (layer == 0 && c.a < 0.1) discard;
+      if (layer == 1 && c.a < 1.0) discard;
+      if (layer == 2 && (c.a <= 0.0 || c.a >= 1.0)) discard;
+      gl_FragColor = vec4(c.rgb * vs, layer == 2 ? c.a : 1.0);
+    }`;
 
   /**
    * Draws catalog cosmetics into 2D canvases through one shared WebGL context, so a page of cards stays within the
    * browser's context limit. Each model is posed statically on a dim mannequin and framed on the cosmetics themselves.
    */
-  function createViewer(base) {
+  function createViewer(base, sharedSkinLoader) {
+    const loadSkin = sharedSkinLoader || createSkinLoader(base);
     const canvas = document.createElement('canvas');
     let gl;
-    try { gl = canvas.getContext('webgl', { antialias: true, premultipliedAlpha: false }); }
+    try { gl = canvas.getContext('webgl', { antialias: true, premultipliedAlpha: true }); }
     catch (_) { return null; }
     if (!gl) return null;
     const controller = new AbortController(), cache = new Map(), textures = new Set();
@@ -139,7 +276,8 @@
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { dispose(); return null; }
     gl.useProgram(program);
     const loc = { p: gl.getAttribLocation(program, 'p'), t: gl.getAttribLocation(program, 't'), s: gl.getAttribLocation(program, 's'),
-      m: gl.getUniformLocation(program, 'm'), tint: gl.getUniformLocation(program, 'tint'), solid: gl.getUniformLocation(program, 'solid') };
+      m: gl.getUniformLocation(program, 'm'), tint: gl.getUniformLocation(program, 'tint'), solid: gl.getUniformLocation(program, 'solid'),
+      layer: gl.getUniformLocation(program, 'layer') };
     const vertices = [];
     triangles({ bones: [{ name: 'body', pivot: [0, 0, 0], cubes: MANNEQUIN.map(c => ({ origin: [-(c.origin[0] + c.size[0]), c.origin[1], c.origin[2]], size: c.size, uv: [0, 0] })) }] }, [0, 0, 0], vertices);
     const mannequin = new Float32Array(vertices);
@@ -163,26 +301,44 @@
       for (const g of (await geometry.json())['minecraft:geometry'] || []) triangles(g, item.offset || [0, 0, 0], data);
       if (!data.length) throw new Error('Empty cosmetic geometry.');
       const bitmap = await createImageBitmap(await image.blob(), { premultiplyAlpha: 'none' });
-      try {
-        controller.signal.throwIfAborted();
-        const texture = gl.createTexture();
-        if (!texture) throw new Error('Texture unavailable.');
-        textures.add(texture);
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
-        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-        return { data: new Float32Array(data), texture };
-      } finally { bitmap.close(); }
+      try { return textured(data, bitmap); }
+      finally { bitmap.close(); }
+    }
+
+    /** Upload a decoded pixel atlas once. */
+    function textured(data, bitmap) {
+      controller.signal.throwIfAborted();
+      const texture = gl.createTexture();
+      if (!texture) throw new Error('Texture unavailable.');
+      textures.add(texture);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      return { data: new Float32Array(data), texture };
     }
 
     /** Cache in-flight loads so simultaneous cards do not fetch duplicate assets. */
     function load(item) {
-      if (!cache.has(item.id)) cache.set(item.id, model(item));
-      return cache.get(item.id);
+      const key = 'item:' + item.id;
+      if (!cache.has(key)) cache.set(key, model(item));
+      return cache.get(key);
+    }
+
+    /** A failed skin leaves the existing mannequin and equipped items usable. */
+    function playerModel(skin) {
+      const key = skin.bytes instanceof Uint8Array ? skin : 'skin:' + !!skin.slim + ':' + skin.url;
+      if (!cache.has(key)) cache.set(key, loadSkin(skin, sharedSkinLoader ? undefined : controller.signal).then(bitmap => {
+        try {
+          const legacy = bitmap.width !== bitmap.height;
+          const { data, overlayStart } = skinVertices(skin.slim && !legacy, legacy, hasSkinHat(bitmap));
+          return { ...textured(data, bitmap), overlayStart };
+        } finally { bitmap.close(); }
+      }).catch(() => { cache.delete(key); return null; }));
+      return cache.get(key);
     }
 
     /** Stream one mesh through the shared vertex buffer. */
-    function draw(data, matrix, texture, tint) {
+    function bindMesh(data, matrix, texture, tint) {
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
       gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 24, 0);
@@ -192,24 +348,60 @@
       gl.uniform1f(loc.solid, texture ? 0 : 1);
       gl.uniform4f(loc.tint, ...tint, 1);
       if (texture) gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.drawArrays(gl.TRIANGLES, 0, data.length / 6);
+    }
+
+    /** Draw opaque or cutout geometry before blending skin overlays. */
+    function draw(data, matrix, texture, tint, end = data.length / 6) {
+      bindMesh(data, matrix, texture, tint);
+      gl.uniform1i(loc.layer, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, end);
+    }
+
+    /** Keep opaque overlay pixels in the depth buffer and blend the rest from far to near. */
+    function drawOverlays({ data, texture, overlayStart }, matrix) {
+      const end = data.length / 6;
+      if (overlayStart === end) return;
+      bindMesh(data, matrix, texture, [1, 1, 1]);
+      gl.uniform1i(loc.layer, 1);
+      gl.drawArrays(gl.TRIANGLES, overlayStart, end - overlayStart);
+      const faces = [];
+      for (let start = overlayStart; start < end; start += 6) {
+        const a = start * 6, b = a + 12; // Opposite corners of the quad.
+        const depth = matrix[2] * (data[a] + data[b]) + matrix[6] * (data[a + 1] + data[b + 1]) + matrix[10] * (data[a + 2] + data[b + 2]);
+        faces.push({ start, depth });
+      }
+      gl.uniform1i(loc.layer, 2);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      for (const { start } of faces.sort((a, b) => b.depth - a.depth)) gl.drawArrays(gl.TRIANGLES, start, 6);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
     }
 
     /**
      * Renders `items` into `target` from `yaw` degrees, behind the player for back items. With `player` the frame holds
      * the whole mannequin, in a lighter tone, instead of only the items.
      */
-    async function render(target, items, yaw, { player = false } = {}) {
+    async function render(target, items, yaw, { player = false, skin = null } = {}) {
       controller.signal.throwIfAborted();
       const context = target.getContext('2d');
       if (!context) throw new Error('Canvas unavailable.');
-      const models = await Promise.all(items.map(load));
+      let body = null, models;
+      if (player) {
+        const [skinResult, ...itemResults] = await Promise.all([skin ? playerModel(skin) : null, ...items.map(item => load(item).catch(() => null))]);
+        body = skinResult;
+        models = itemResults.filter(Boolean);
+        if (!body && items.length && !models.length) throw new Error('Missing cosmetic asset.');
+      } else {
+        models = await Promise.all(items.map(load));
+      }
       controller.signal.throwIfAborted();
       if (!target.isConnected) return;
       const width = target.width, height = target.height;
       canvas.width = width; canvas.height = height;
       let min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-      for (const { data } of player ? [...models, { data: mannequin }] : models) for (let i = 0; i < data.length; i += 6) for (let a = 0; a < 3; a++) {
+      for (const { data } of player ? [...models, body || { data: mannequin }] : models) for (let i = 0; i < data.length; i += 6) for (let a = 0; a < 3; a++) {
         min[a] = Math.min(min[a], data[i + a]); max[a] = Math.max(max[a], data[i + a]);
       }
       const center = min.map((v, a) => (v + max[a]) / 2);
@@ -222,8 +414,9 @@
       gl.viewport(0, 0, width, height);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
-      draw(mannequin, matrix, null, player ? [0.46, 0.4, 0.38] : [0.17, 0.14, 0.14]);
+      draw(body?.data || mannequin, matrix, body?.texture, player ? [0.46, 0.4, 0.38] : [0.17, 0.14, 0.14], body?.overlayStart);
       for (const model of models) draw(model.data, matrix, model.texture, [1, 1, 1]);
+      if (body) drawOverlays(body, matrix);
       if (gl.isContextLost()) throw new Error('WebGL context lost.');
       context.clearRect(0, 0, width, height);
       context.drawImage(canvas, 0, 0);
@@ -237,5 +430,5 @@
     return items.every(item => item.slot === 'back') ? 25 : items.some(item => item.slot === 'back') ? 125 : items.every(item => item.slot === 'pet') ? 155 : 205;
   }
 
-  window.CinnabarCosmeticViewer = { createViewer, yawFor };
+  window.CinnabarCosmeticViewer = { createViewer, createSkinLoader, hasSkinHat, readSkin, validateSkin, yawFor };
 })();
