@@ -3,7 +3,7 @@
   const { safeStorage, connect, h, button, showDashboardTab } = window.CinnabarPage;
   const { profileView, paintBanner, themeClass } = window.CinnabarProfileView;
   const REASONS = [['impersonation', 'Pretends to be someone else'], ['abusive', 'Abusive or hateful'], ['spam', 'Spam or advertising'], ['other', 'Something else']];
-  const SECTIONS = { character: ['Character', 'The outfit you last wore in game while other players could see you use Cinnabar.'],
+  const SECTIONS = { character: ['Character', 'Your skin and the outfit you last wore while other players could see you use Cinnabar.'],
     showcase: ['Showcase', ''], badges: ['Badges', ''], member_since: ['Member since', 'The month you created your Cinnabar account.'],
     players_list: ['Players screen in game', 'Lets players on your server open this profile while they can see you use Cinnabar.'] };
   const app = document.getElementById('app');
@@ -161,10 +161,21 @@
   }
 
   /** Change the saved skin separately from the profile draft. */
-  function skinFields(skin, draft) {
+  function skinFields(mine, draft) {
+    const { skin } = mine;
     const error = h('p', { class: 'error', role: 'alert' });
     const slim = h('input', { type: 'checkbox', id: 'profile-slim', checked: skin?.slim });
-    const file = h('input', { type: 'file', id: 'profile-skin', accept: 'image/png', 'aria-describedby': 'skin-hint' });
+    const file = h('input', { type: 'file', id: 'profile-skin', accept: 'image/png', 'aria-describedby': 'skin-hint skin-visibility' });
+    const notice = h('span', { class: 'hint', id: 'skin-visibility', 'aria-live': 'polite' });
+    const publicCharacter = mine.public?.character != null;
+    const hiding = () => publicCharacter && !draft.visible.includes('character');
+    let reading = false;
+    /** Check current visibility again after the asynchronous file read. */
+    function updateUpload() {
+      file.disabled = reading || hiding();
+      notice.textContent = hiding() ? 'Save changes to hide Character before uploading.' :
+        publicCharacter ? 'Uploading immediately updates your public Character.' : '';
+    }
     /** Preserve unsaved text, choices and visibility after either mutation. */
     async function change(upload) {
       const result = await write(upload ? '/skin' : '/skin/delete', upload || {});
@@ -175,22 +186,26 @@
     }
     file.addEventListener('change', async () => {
       const png = file.files[0];
-      if (!png) return;
+      if (!png || file.disabled) return;
       file.value = '';
       error.textContent = '';
-      file.disabled = true;
+      reading = true;
+      updateUpload();
       let bytes;
       try { bytes = await window.CinnabarCosmeticViewer.readSkin(png); }
       catch (reason) { error.textContent = reason.message; return; }
-      finally { file.disabled = false; }
-      if (file.isConnected) await change({ bytes, slim: !!slim.checked });
+      finally { reading = false; updateUpload(); }
+      if (file.isConnected && !hiding()) await change({ bytes, slim: !!slim.checked });
     });
-    return h('fieldset', { class: 'choices profile-skin' }, h('legend', {}, 'Skin'),
+    updateUpload();
+    const fields = h('fieldset', { class: 'choices profile-skin' }, h('legend', {}, 'Skin'),
       skin ? h('div', { class: 'row between' }, h('span', { class: 'small muted' }, skin.source === 'client' ? 'Synced from Cinnabar' : 'Uploaded on website'),
         button('Remove skin', () => change(null))) : null,
       h('label', { class: 'row' }, slim, 'Upload with slim arms (Alex)'),
       h('label', { class: 'field', for: 'profile-skin' }, 'Upload skin PNG', file,
-        h('span', { class: 'hint', id: 'skin-hint' }, '64×64, 64×32 or 128×128 PNG, up to 64 KiB. Also syncs automatically from Cinnabar when Xbox is linked.')), error);
+        h('span', { class: 'hint', id: 'skin-hint' }, '64×64, 64×32 or 128×128 PNG, up to 64 KiB. 64×32 skins use classic arms. Also syncs automatically from Cinnabar when Xbox is linked.'),
+        notice), error);
+    return { fields, updateUpload };
   }
 
   /** The profile editor, drawn from the API's answer to the last read or write. */
@@ -255,6 +270,7 @@
       h('div', {}, h('div', { class: 'profile-name-row' }, h('h1', {}, 'Your profile'), status), state),
       live ? h('div', { class: 'profile-actions' }, h('a', { class: 'btn primary', href: '/@' + live.handle }, 'View public profile'),
         copyLink(live.handle)) : null);
+    const { fields, updateUpload } = skinFields(mine, draft);
     const form = h('form', { onsubmit: event => { event.preventDefault(); save(published); } },
       h('section', { class: 'profile-section' }, h('h2', {}, 'Appearance'),
         h('label', { class: 'field', for: 'profile-bio' }, h('span', { class: 'row between' }, 'Bio', count), bio),
@@ -262,12 +278,12 @@
           value => { draft.banner = value; refresh(); }),
         choices('Colour', 'color', options.colors, draft.color, value => h('span', { class: 'swatch ' + themeClass(value), 'aria-hidden': 'true' }),
           value => { draft.color = value; repaint(); refresh(); }),
-        skinFields(mine.skin, draft)),
+        fields),
       h('fieldset', { class: 'profile-section' }, h('legend', {}, 'Showcase', selected),
         wearable.length ? h('div', { class: 'choice-list' }, boxes) : h('p', { class: 'muted' }, 'You have no cosmetics to showcase yet.')),
       h('fieldset', { class: 'profile-section' }, h('legend', {}, 'Visibility'), options.sections.filter(section => SECTIONS[section]).map(section =>
         h('label', { class: 'row' }, h('input', { type: 'checkbox', value: section, checked: on(section),
-          onchange: event => { draft.visible = toggle(draft.visible, section, event.target.checked); refresh(); } }),
+          onchange: event => { draft.visible = toggle(draft.visible, section, event.target.checked); updateUpload(); refresh(); } }),
         h('span', {}, SECTIONS[section][0], SECTIONS[section][1] ? h('small', { class: 'muted' }, SECTIONS[section][1]) : null)))),
       error, h('div', { class: 'review-actions' },
         published ? [h('button', { type: 'submit', class: 'btn primary' }, 'Save changes'), button('Unpublish', () => save(false))]

@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const test = require('node:test');
+const { chromium } = require('playwright-core');
 const { parseHTML } = require('linkedom');
 const M = require('../marketplace-core.js');
 const Mock = require('../marketplace-mock.js');
@@ -40,7 +41,17 @@ async function page(pathname, http, { catalog = true, paint = false, loadSkin } 
     const pixels = [];
     painted.set(this, pixels);
     return { fillRect(...rect) { pixels.push([this.fillStyle, ...rect]); },
-      drawImage(_, ...args) { crops.push([this.imageSmoothingEnabled, ...args]); } };
+      drawImage(bitmap, ...args) {
+        if (args.length === 8) crops.push([this.imageSmoothingEnabled, ...args]);
+        this.bitmap = bitmap;
+      },
+      getImageData(x, y, width, height) {
+        const { pixels, width: stride } = this.bitmap;
+        return { data: Buffer.concat(Array.from({ length: height }, (_, row) => {
+          const start = ((y + row) * stride + x) * 4;
+          return pixels.subarray(start, start + width * 4);
+        })) };
+      } };
   };
   Object.defineProperty(window.HTMLSelectElement.prototype, 'value', { configurable: true, get() { return this.querySelector('option').getAttribute('value'); } });
   const memory = new Map(), rendered = [];
@@ -177,6 +188,65 @@ test('mock skin changes persist across visits and respect character visibility',
   assert.equal((await api.request('GET', '/me/profile')).body.skin, null);
 });
 
+test('a pending Character hide blocks uploading until saved without blocking skin removal', async () => {
+  const p = await page('/profile/');
+  await p.click('BlockSmith42');
+  const bytes = await png();
+  await p.upload(bytes);
+  const storage = p.window.localStorage;
+  const read = async path => {
+    const api = p.window.CinnabarProfileMock.withProfiles(Mock.createMockApi(storage), storage);
+    return (await api.request('GET', path || '/profiles/BlockSmith42')).body;
+  };
+  const replacement = await png(128, 128);
+  const character = 'input[value="character"]';
+  const file = () => p.document.querySelector('#profile-skin');
+  const bio = p.document.querySelector('#profile-bio');
+  bio.value = 'Draft bio';
+  await p.set('#profile-bio', false, 'input');
+  await p.set(character, false);
+  assert.equal(file().disabled, true);
+  assert.match(p.document.querySelector('#skin-visibility').textContent, /save/i);
+  await p.upload(replacement);
+  assert.deepEqual(Buffer.from((await read()).skin.bytes), bytes);
+  await p.click('Remove skin');
+  assert.equal((await read()).skin, undefined);
+  assert.ok(!p.document.querySelector(character).checked);
+  assert.equal(p.document.querySelector('#profile-bio').value, 'Draft bio');
+  assert.equal(file().disabled, true);
+  await p.set(character, true);
+  assert.equal(file().disabled, false);
+  const viewer = p.window.CinnabarCosmeticViewer;
+  const readSkin = viewer.readSkin;
+  const decoding = Promise.withResolvers();
+  viewer.readSkin = async file => { await decoding.promise; return readSkin(file); };
+  await p.upload(replacement);
+  await p.set(character, false);
+  decoding.resolve();
+  await settle();
+  viewer.readSkin = readSkin;
+  assert.equal((await read()).skin, undefined, 'a file selected just before hiding must stay private too');
+  await p.submit(file().closest('form'));
+  assert.equal(file().disabled, false);
+  await p.upload(replacement);
+  assert.equal((await read()).skin, undefined);
+  assert.deepEqual(Buffer.from((await read('/me/profile')).skin.bytes), replacement);
+});
+
+test('legacy skin portraits skip an opaque RGB hat region and keep real RGBA hats', async () => {
+  const base = Buffer.alloc(64 * 32 * 3, 0x99);
+  for (let y = 0; y < 16; y++) base.fill(0, (y * 64 + 32) * 3, (y + 1) * 64 * 3);
+  const rgb = await sharp(base, { raw: { width: 64, height: 32, channels: 3 } }).png().toBuffer();
+  const rgba = await sharp(rgb).joinChannel(Buffer.alloc(64 * 32, 128), { raw: { width: 64, height: 32, channels: 1 } }).png().toBuffer();
+  for (const [image, hat] of [[rgb, false], [rgba, true]]) {
+    const pixels = await sharp(image).ensureAlpha().raw().toBuffer();
+    const skin = { url: '/v1/profiles/skins/' + 'a'.repeat(64), slim: false };
+    const p = await page('/@Digger', liveApi({ 'GET /profiles/Digger': ok({ ...PUBLIC, skin }) }), { paint: true,
+      loadSkin: async () => ({ width: 64, height: 32, pixels, close() {} }) });
+    assert.deepEqual(p.crops, [[false, 8, 8, 8, 8, 8, 8, 112, 112], ...(hat ? [[false, 40, 8, 8, 8, 0, 0, 128, 128]] : [])]);
+  }
+});
+
 test('a public profile shows its facts as text and skips what this page does not know', async () => {
   const p = await page('/@digger', liveApi({ 'GET /profiles/digger': ok(PUBLIC) }));
   assert.equal(p.document.querySelector('h1').textContent, '@Digger');
@@ -201,6 +271,7 @@ test('earned roles use the same seven-pixel gems beside the handle and in the ba
     ['Maintainer', 'Maintains Cinnabar', ember, ['FF6254', 'BA1E18', '0E0506', 'E3382C']],
     ['Partner', 'Official Cinnabar creator partner', gem, ['C850E8', 'F5BAFF', '801E9E']],
     ['Contributor', 'Helped build Cinnabar', gem, ['FFC62E', 'FFF6CF', 'B06F0C']],
+    ['Verified creator', 'Has a reviewed mod in the marketplace', gem, ['78CA64', 'DAFFD1', '3E762E']],
     ['Early adopter', 'Joined Cinnabar before 2027', gem, ['3CE0E8', 'C8FFFF', '127B8E']],
   ];
   const marks = document.querySelectorAll('.profile-name-row .profile-marks [title]');
@@ -221,12 +292,15 @@ test('earned roles use the same seven-pixel gems beside the handle and in the ba
   }
 });
 
-test('either creator badge alone earns the Partner gem', async () => {
-  for (const key of ['verified_creator', 'partner']) {
+test('marketplace verification and Partner membership each give only their own badge', async () => {
+  for (const [key, name] of [['verified_creator', 'Verified creator'], ['partner', 'Partner']]) {
     const profile = { ...PUBLIC, badges: [key] };
-    const { document } = await page('/@Digger', liveApi({ 'GET /profiles/Digger': ok(profile) }));
-    assert.equal(document.querySelector('.profile-marks [title]').title, 'Partner');
-    assert.equal(document.querySelector('.profile-badges strong').textContent, 'Partner');
+    const publicPage = await page('/@Digger', liveApi({ 'GET /profiles/Digger': ok(profile) }));
+    const editor = await page('/profile/', liveApi({ 'GET /me/profile': ok({ ...MINE, badges: [key] }) }, OWNER));
+    for (const { document } of [publicPage, editor]) {
+      assert.deepEqual([...document.querySelectorAll('.profile-marks [title]')].map(mark => mark.title), [name]);
+      assert.deepEqual([...document.querySelectorAll('.profile-badges strong')].map(badge => badge.textContent), [name]);
+    }
   }
 });
 
@@ -551,7 +625,7 @@ test('a missing canvas or failed viewer leaves readable item names and keyboard 
 
 test('the viewer maps classic, slim, HD and legacy skin faces and disposes cached textures', async () => {
   const requests = [], meshes = [], textures = new Set(), filters = [];
-  let width = 64, height = 64, closed = 0;
+  let width = 64, height = 64, closed = 0, legacyAlpha = 0;
   const gl = new Proxy({
     getProgramParameter: () => true, isContextLost: () => false,
     createTexture() { const t = {}; textures.add(t); return t; },
@@ -560,7 +634,9 @@ test('the viewer maps classic, slim, HD and legacy skin faces and disposes cache
     texParameteri(_, key, value) { if (key.endsWith('FILTER')) filters.push(value); },
   }, { get: (target, prop) => target[prop] || (prop === prop.toUpperCase() ? prop : () => ({})) });
   const target = { width: 480, height: 640, isConnected: true, getContext: () => ({ clearRect() {}, drawImage() {} }) };
-  const context = vm.createContext({ document: { createElement: () => ({ getContext: () => gl, addEventListener() {} }) },
+  const context = vm.createContext({ document: { createElement: () => ({ getContext: type => type === 'webgl' ? gl : {
+    drawImage() {}, getImageData: (_, __, w, h) => ({ data: new Uint8Array(w * h * 4).fill(legacyAlpha) }),
+  }, addEventListener() {} }) },
     URL, AbortController, AbortSignal, window: { CinnabarContent: require('../marketplace-content.js') },
     createImageBitmap: async () => ({ width, height, close() { closed++; } }),
     fetch: async (url, options) => { requests.push([url, options]); return new Response(null, { status: url.endsWith('missing') ? 404 : 200 }); } });
@@ -610,6 +686,11 @@ test('the viewer maps classic, slim, HD and legacy skin faces and disposes cache
   front(legacy, -8, 24, -2, 44, 20);
   front(legacy, 0, 12, -2, 8, 20);
   front(legacy, -4, 12, -2, 4, 20);
+  assert.deepEqual(await render('https://images.test/legacy', true), legacy);
+  legacyAlpha = 255;
+  const opaqueLegacy = await render('https://images.test/opaque-legacy');
+  assert.equal(opaqueLegacy.length, 6 * 36 * 6);
+  front(opaqueLegacy, 4, 32, -4, 8, 8);
   const missingSkin = { url: 'https://images.test/missing', slim: false };
   await viewer.render(target, [], 0, { player: true, skin: missingSkin });
   assert.equal(meshes.at(-1).length, 6 * 36 * 6);
@@ -622,10 +703,10 @@ test('the viewer maps classic, slim, HD and legacy skin faces and disposes cache
   assert.equal(requests.length, beforeSpin + 1);
   assert.equal(requests[0][0], 'https://api.test' + publicPath);
   assert.equal(requests[2][0], 'https://api.test' + privatePath);
-  assert.deepEqual(requests.map(([, opts]) => opts.credentials), ['omit', 'omit', 'include', 'omit', 'omit', 'omit']);
+  assert.deepEqual(requests.map(([, opts]) => opts.credentials), ['omit', 'omit', 'include', 'omit', 'omit', 'omit', 'omit', 'omit']);
   assert.ok(requests.every(([, opts]) => opts.redirect === 'error' && opts.referrerPolicy === 'no-referrer'));
-  assert.equal(closed, 4);
-  assert.equal(textures.size, 4);
+  assert.equal(closed, 6);
+  assert.equal(textures.size, 6);
   viewer.dispose(); viewer.dispose();
   assert.equal(textures.size, 0);
   assert.ok(requests.every(([, opts]) => opts.signal.aborted));
@@ -667,6 +748,44 @@ test('the viewer rejects unsafe assets before fetching and releases shared resou
   assert.equal(create(), null);
   canvas.getContext = () => null;
   assert.equal(create(), null);
+});
+
+test('the 3D viewer composites a translucent visor over the face while rotating', async t => {
+  const chrome = process.env.CHROME_BIN || (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/usr/bin/google-chrome');
+  if (!fs.existsSync(chrome) && !process.env.CI) return t.skip('Chrome unavailable for browser checks');
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--enable-unsafe-swiftshader'] });
+  t.after(() => browser.close());
+  const tab = await browser.newPage();
+  await tab.addScriptTag({ path: path.join(root, 'cosmetic-viewer.js') });
+  const colors = await tab.evaluate(async () => {
+    const atlas = document.createElement('canvas');
+    atlas.width = atlas.height = 64;
+    const pixels = atlas.getContext('2d');
+    pixels.fillStyle = '#ff0000';
+    pixels.fillRect(8, 8, 8, 8);
+    const target = document.body.appendChild(document.createElement('canvas'));
+    target.width = target.height = 240;
+    const viewer = window.CinnabarCosmeticViewer.createViewer(location.href, () => createImageBitmap(atlas, { premultiplyAlpha: 'none' }));
+    if (!viewer) throw new Error('WebGL unavailable');
+    const pair = [];
+    for (const yaw of [180, 205]) {
+      pixels.clearRect(40, 8, 8, 8);
+      await viewer.render(target, [], yaw, { player: true, skin: { url: 'base' } });
+      const sample = () => [...target.getContext('2d').getImageData(120, 54, 1, 1).data];
+      const base = sample();
+      pixels.fillStyle = 'rgba(0,0,255,0.5)';
+      pixels.fillRect(40, 8, 8, 8);
+      await viewer.render(target, [], yaw, { player: true, skin: { url: 'visor' } });
+      pair.push([base, sample()]);
+    }
+    viewer.dispose();
+    return pair;
+  });
+  for (const [base, visor] of colors) {
+    assert.ok(base[0] > 150 && base[2] === 0 && base[3] === 255, base);
+    assert.ok(Math.abs(visor[0] - base[0] / 2) <= 2 && Math.abs(visor[2] - base[0] / 2) <= 2, visor);
+    assert.equal(visor[3], 255);
+  }
 });
 
 test('preview moderation redacts self-reports and paginates without duplicating resolved reports', async () => {

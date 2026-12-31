@@ -8,6 +8,7 @@
     developer: { name: 'Maintainer', description: 'Maintains Cinnabar', grid: EMBER, colors: ['#FF6254', '#BA1E18', '#0E0506', '#E3382C'] },
     partner: { name: 'Partner', description: 'Official Cinnabar creator partner', colors: ['#C850E8', '#F5BAFF', '#801E9E'] },
     contributor: { name: 'Contributor', description: 'Helped build Cinnabar', colors: ['#FFC62E', '#FFF6CF', '#B06F0C'] },
+    verified_creator: { name: 'Verified creator', description: 'Has a reviewed mod in the marketplace', colors: ['#78CA64', '#DAFFD1', '#3E762E'] },
     early_adopter: { name: 'Early adopter', description: 'Joined Cinnabar before 2027', colors: ['#3CE0E8', '#C8FFFF', '#127B8E'] },
   };
   const WIDTH = 320, HEIGHT = 72;
@@ -159,7 +160,9 @@
       avatar.width = avatar.height = 128;
       context.imageSmoothingEnabled = false;
       context.drawImage(bitmap, face, face, face, face, 8, 8, 112, 112);
-      context.drawImage(bitmap, 5 * face, face, face, face, 0, 0, 128, 128);
+      if (window.CinnabarCosmeticViewer.hasSkinHat(bitmap)) {
+        context.drawImage(bitmap, 5 * face, face, face, face, 0, 0, 128, 128);
+      }
     } finally { bitmap.close(); }
   }
 
@@ -298,7 +301,6 @@
     const worn = known(Object.values(profile.character || {}));
     const shown = known(profile.showcase);
     const earned = new Set(Array.isArray(profile.badges) ? profile.badges : []);
-    if (earned.has('verified_creator')) earned.add('partner');
     const badges = Object.keys(BADGES).filter(key => earned.has(key)).map(key => BADGES[key]);
     const since = month(profile.member_since);
     const banner = h('canvas', { class: 'profile-banner', 'aria-hidden': 'true' });
