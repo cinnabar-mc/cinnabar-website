@@ -150,9 +150,6 @@
   function decide(version, actor, decision, note, at) {
     const check = can(actor, decision === "approve" ? "approve" : "review", { version: version });
     if (!check.ok) throw new Error(check.reason);
-    if ((decision === "reject" || decision === "changes") && !String(note || "").trim()) {
-      throw new Error("Tell the creator why.");
-    }
     const next = Object.assign({}, version, { approvals: version.approvals.slice() });
     if (decision === "approve") {
       next.approvals.push({ id: actor.id, admin: atLeast(actor, "admin"), at: at });
