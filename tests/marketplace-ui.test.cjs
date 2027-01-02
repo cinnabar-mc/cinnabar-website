@@ -400,7 +400,7 @@ test('a stale file check cannot replace a newer selection or authorize submissio
   assert.match(p.text(), /new.wasm · syntax checked/);
 });
 
-test('staff queue shows exact command changes and rejected decisions preserve their note', async () => {
+test('staff queue shows exact command changes and records a decision without a note', async () => {
   const memory = new Map();
   const api = Mock.createMockApi({ getItem: key => memory.get(key), setItem: (key, value) => memory.set(key, value) });
   await api.request('GET', '/me');
@@ -416,9 +416,11 @@ test('staff queue shows exact command changes and rejected decisions preserve th
   assert.match(p.text(), /Commands added: op/);
   assert.match(p.text(), /Commands removed: say/);
   const request = p.document.querySelector('[data-focus-key="decision:changes"]');
+  assert.match(p.text(), /Note to creator \(optional\)/);
   await p.click(request);
-  assert.match(p.text(), /Tell the creator why/);
-  assert.equal(p.document.activeElement.id, 'review-note');
+  const decided = JSON.parse(memory.get(Mock.STORAGE_KEY)).versions.find(version => version.id === next.id);
+  assert.equal(decided.status, 'changes');
+  assert.equal(decided.note, '');
 });
 
 test('an older HTTP API cannot approve command updates from a name-only diff', async () => {
@@ -538,7 +540,7 @@ function liveApi(version, role = 'moderator') {
       if (path === '/me/mods') return { status: 200, body: [structuredClone(version)] };
       if (path === '/staff/queue') return { status: 200, body: version.status === 'submitted' ? [structuredClone(version)] : [] };
       if (path === '/staff/versions/42') return { status: 200, body: structuredClone(version) };
-      return { status: 403, body: { error: 'A fresh sign-in is required.' } };
+      return { status: 403, body: { error: 'This account cannot review this release.' } };
     } };
   return api;
 }
@@ -558,7 +560,7 @@ test('live review approves without a scan or note, renders creator text inertly 
   await p.input('#review-note', 'Checked the component on my own device.');
   await p.click(approve);
   assert.ok(api.calls.some(call => call.method === 'POST' && call.path === '/staff/versions/42/decision'));
-  assert.match(p.text(), /A fresh sign-in is required/);
+  assert.match(p.text(), /This account cannot review this release/);
   await p.tick();
   assert.equal(p.document.querySelector('#review-note').value, 'Checked the component on my own device.');
   assert.equal(p.document.activeElement.id, 'review-note');

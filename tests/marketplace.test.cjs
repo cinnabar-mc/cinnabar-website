@@ -94,7 +94,7 @@ test('reach decides how many staff approve and whether one is an admin', () => {
   assert.equal(M.decide(adminFirst, mod1, 'approve', '', 2).status, 'approved');
 });
 
-test('staff other than owners cannot review their own mods, and rejections explain themselves', () => {
+test('staff other than owners cannot review their own mods, and rejections need no note', () => {
   const own = Object.assign(version({ hud: true }), { creator: admin.id });
   assert.match(M.can(admin, 'approve', { version: own }).reason, /your own/);
   const ownNetwork = Object.assign(version({ packets: true }), { creator: owner.id });
@@ -104,7 +104,7 @@ test('staff other than owners cannot review their own mods, and rejections expla
   assert.equal(M.decide(version({ packets: true }), owner, 'approve', '', 1).status, 'submitted');
   assert.equal(M.can(player, 'review', { version: version({}) }).ok, false);
   assert.equal(M.can(null, 'send').ok, false);
-  assert.throws(() => M.decide(version({ hud: true }), mod1, 'reject', ' ', 1), /why/);
+  assert.equal(M.decide(version({ hud: true }), mod1, 'reject', '', 1).status, 'rejected');
   assert.equal(M.decide(version({ hud: true }), mod1, 'changes', 'Fix Escape', 1).status, 'changes');
   const approved = Object.assign(version({}), { status: 'approved' });
   assert.equal(M.can(mod1, 'approve', { version: approved }).ok, false);
